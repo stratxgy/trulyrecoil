@@ -8,13 +8,8 @@ A recoil control script with a web UI, powered by a makcu.
 I've not tried it, but people say it works on 1pc.
 
 The default config has R6 and Rust guns but you can use it for any game.
-(featured in a Camomo video when??)
 
 ## Preview
-
-### The GOAT 👑 (idk who this is)
-<img src="https://github.com/stratxgy/stratxgy.github.io/blob/main/trulyimages/trulyr6.jpg" width="850"/>
-
 
 ### Web UI
 <img src="https://raw.githubusercontent.com/stratxgy/stratxgy.github.io/main/trulyimages/ui.png" width="250"/>
