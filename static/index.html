@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Truly</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="info-wrap" style="justify-content:center;margin-bottom:32px;">
+            <h1 style="margin-bottom:0;">truly</h1>
+            <span class="info-icon">i<span class="tooltip">All values are for flash hider + vertical grip</span></span>
+        </div>
+
+        <div class="card">
+            <div class="card-label status-label">
+                <span>Status</span>
+                <span class="device-badge unknown" id="device-status" title="MAKCU hardware connection">MAKCU: ...</span>
+            </div>
+            <button id="toggle-btn">LOADING</button>
+            <div class="toggle-row">
+                <span>Toggle key</span>
+                <select id="toggle-button-select">
+                    <option value="">No key</option>
+                    <option value="MMB">Middle Mouse</option>
+                    <option value="M4">M4 (Side Back)</option>
+                    <option value="M5" selected>M5 (Side Forward)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="recoil">Recoil</button>
+            <button class="tab" data-tab="rapidfire">Rapid Fire</button>
+            <button class="tab" data-tab="sensitivity">Sensitivity</button>
+            <button class="tab" data-tab="settings">Settings</button>
+        </div>
+
+        <div id="tab-recoil" class="tab-content active">
+        <div class="card">
+            <div class="card-label">Vertical (Pull-down)</div>
+            <input type="number" class="number-input" id="slider-value" value="1" min="0" max="300" step="0.001">
+            <input type="range" min="0" max="300" value="1" id="recoil-slider">
+        </div>
+
+        <div class="card">
+            <div class="card-label">Horizontal (Side-to-side)</div>
+            <input type="number" class="number-input" id="horizontal-value" value="0" min="-300" max="300" step="0.001">
+            <input type="range" min="-300" max="300" value="0" id="horizontal-slider">
+            <div class="slider-hint">Negative = left, Positive = right, 0 = off</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Horizontal Delay</div>
+            <div class="number-row"><input type="number" class="number-input" id="delay-value" value="500" min="0" max="5000"><span class="delay-unit">ms</span></div>
+            <input type="range" min="0" max="5000" step="1" value="500" id="delay-slider">
+            <div class="slider-hint">How long LMB is held before horizontal kicks in</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Horizontal Duration</div>
+            <div class="number-row"><input type="number" class="number-input" id="duration-value" value="2000" min="0" max="10000"><span class="delay-unit">ms</span></div>
+            <input type="range" min="0" max="10000" step="1" value="2000" id="duration-slider">
+            <div class="slider-hint">How long horizontal lasts (0 = forever)</div>
+        </div>
+        <div class="card">
+            <label class="rf-checkbox-label">
+                <input type="checkbox" id="require-rmb"> Only pull when RMB is also held
+            </label>
+            <div class="slider-hint">Recoil only activates when both LMB and RMB are held</div>
+        </div>
+        </div>
+
+        <div id="tab-rapidfire" class="tab-content">
+        <div class="card">
+            <div class="card-label">Rapid Fire</div>
+            <button class="rf-toggle-btn" id="rf-toggle">OFF</button>
+            <div class="toggle-row">
+                <span>Toggle key</span>
+                <select id="rf-toggle-button-select">
+                    <option value="">No key</option>
+                    <option value="LMB" selected>M1 (Left Click)</option>
+                    <option value="MMB">Middle Mouse</option>
+                    <option value="M4">M4 (Side Back)</option>
+                    <option value="M5">M5 (Side Forward)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Click Delay</div>
+            <div class="number-row"><input type="number" class="number-input" id="rf-delay-value" value="100" min="1" max="5000"><span class="delay-unit">ms</span></div>
+            <input type="range" min="1" max="5000" step="1" value="100" id="rf-delay-slider">
+        </div>
+
+        <div class="card">
+            <div class="card-label">Random Range</div>
+            <label class="rf-checkbox-label">
+                <input type="checkbox" id="rf-random-toggle"> Randomize delay
+            </label>
+            <div class="rf-random-row">
+                <div style="flex:1;">
+                    <div class="card-label" style="margin-top:12px;">Min</div>
+                    <div class="number-row"><input type="number" class="number-input" id="rf-random-min-value" value="50" min="1" max="5000"><span class="delay-unit">ms</span></div>
+                    <input type="range" min="1" max="5000" step="1" value="50" id="rf-random-min-slider">
+                </div>
+                <div style="flex:1;">
+                    <div class="card-label" style="margin-top:12px;">Max</div>
+                    <div class="number-row"><input type="number" class="number-input" id="rf-random-max-value" value="150" min="1" max="5000"><span class="delay-unit">ms</span></div>
+                    <input type="range" min="1" max="5000" step="1" value="150" id="rf-random-max-slider">
+                </div>
+            </div>
+        </div>
+        </div>
+
+        <div id="tab-sensitivity" class="tab-content">
+        <div class="card">
+            <div class="card-label">Sensitivity Conversion</div>
+            <label class="rf-checkbox-label">
+                <input type="checkbox" id="sens-enabled"> Convert recoil values to my R6 sensitivity
+            </label>
+            <div class="slider-hint" id="sens-result">Conversion off — recoil values are used exactly as saved in the gun config.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">My Mouse &amp; In-Game Settings</div>
+            <div class="sens-grid">
+                <label class="sens-field">Mouse DPI
+                    <input type="number" class="sens-input" id="sens-dpi" min="100" max="32000" step="1" value="800">
+                </label>
+                <label class="sens-field">In-game FOV (vertical)
+                    <input type="number" class="sens-input" id="sens-fov" min="60" max="90" step="1" value="90">
+                </label>
+            </div>
+            <div class="sens-grid">
+                <label class="sens-field">Hipfire Sens X (horizontal)
+                    <input type="number" class="sens-input" id="sens-hip-h" min="1" max="100" step="0.01" value="4">
+                </label>
+                <label class="sens-field">Hipfire Sens Y (vertical)
+                    <input type="number" class="sens-input" id="sens-hip-v" min="1" max="100" step="0.01" value="4">
+                </label>
+            </div>
+            <button class="btn btn-overwrite" id="sens-dpi-help" type="button">Match baseline feel for my DPI</button>
+            <div class="slider-hint" id="sens-dpi-hint">Uses the baseline 4-4 at 800 DPI to suggest your hipfire sensitivity at your DPI. Your ADS values stay as they are.</div>
+
+            <div class="card-label" style="margin-top:16px;">ADS Sensitivity</div>
+            <div class="sens-grid">
+                <label class="sens-field">ADS mode
+                    <select id="sens-ads-mode" class="sens-input">
+                        <option value="advanced">Advanced (separate per scope)</option>
+                        <option value="standard">Standard (one value for all scopes)</option>
+                    </select>
+                </label>
+                <label class="sens-field" id="sens-ads-standard-wrap" style="display:none;">Standard ADS value
+                    <input type="number" class="sens-input" id="sens-ads-standard" min="1" max="200" step="1" value="50">
+                </label>
+            </div>
+            <div class="sens-grid" id="sens-ads-advanced-wrap">
+                <label class="sens-field">Holo / Red Dot / Reflex (1.0x)
+                    <input type="number" class="sens-input sens-ads-input" data-zoom="1.0x" id="sens-ads-1x" min="1" max="200" step="1" value="60">
+                </label>
+                <label class="sens-field">ACOG / Magnified (2.5x)
+                    <input type="number" class="sens-input sens-ads-input" data-zoom="2.5x" id="sens-ads-25x" min="1" max="200" step="1" value="67">
+                </label>
+            </div>
+            <div class="slider-hint">Copy these from R6: Controls → Sensitivity → ADS Sensitivity. Baseline uses Advanced: 1.0x = 60, 2.5x = 67.</div>
+
+            <div class="card-label" style="margin-top:16px;">Current Optic</div>
+            <select id="sens-optic" class="sens-input"></select>
+            <div class="slider-hint" id="sens-optic-hint">Auto matches the scope the baseline was tuned with for your selected gun preset (ACOG on rifles, Holo otherwise). Pick a specific scope only if you're using a different one.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Result</div>
+            <div class="sens-preview" id="sens-preview">Enter your settings and enable conversion to see the recoil multiplier.</div>
+        </div>
+
+        <details class="advanced-section">
+            <summary>Advanced settings (baseline, INI &amp; per-gun scopes)</summary>
+            <div class="adv-body">
+                <div class="card-label">Baseline (what Truly's values were tuned for)</div>
+                <div class="slider-hint">4-4, 800 DPI, Advanced 1.0x = 60 / 2.5x = 67, default INI multipliers. FOV 90° and aspect 4:3 are assumed — edit them if the baseline changes.</div>
+                <div class="sens-grid" style="margin-top:10px;">
+                    <label class="sens-field">Baseline DPI
+                        <input type="number" class="sens-input" id="sens-base-dpi" min="100" max="32000" step="1" value="800">
+                    </label>
+                    <label class="sens-field">Baseline FOV (vertical)
+                        <input type="number" class="sens-input" id="sens-base-fov" min="60" max="90" step="1" value="90">
+                    </label>
+                </div>
+                <div class="sens-grid">
+                    <label class="sens-field">Baseline Hip X
+                        <input type="number" class="sens-input" id="sens-base-hip-h" min="1" max="100" step="0.01" value="4">
+                    </label>
+                    <label class="sens-field">Baseline Hip Y
+                        <input type="number" class="sens-input" id="sens-base-hip-v" min="1" max="100" step="0.01" value="4">
+                    </label>
+                </div>
+                <div class="sens-grid">
+                    <label class="sens-field">Baseline ADS 1.0x (Holo)
+                        <input type="number" class="sens-input sens-baseline-ads-input" data-zoom="1.0x" id="sens-base-ads-1x" min="1" max="200" step="1" value="60">
+                    </label>
+                    <label class="sens-field">Baseline ADS 2.5x (ACOG)
+                        <input type="number" class="sens-input sens-baseline-ads-input" data-zoom="2.5x" id="sens-base-ads-25x" min="1" max="200" step="1" value="67">
+                    </label>
+                </div>
+                <div class="sens-grid">
+                    <label class="sens-field">Baseline aspect ratio
+                        <select id="sens-base-aspect" class="sens-input sens-aspect-select"></select>
+                    </label>
+                    <label class="sens-field">Baseline MouseSensitivityMultiplierUnit
+                        <input type="number" class="sens-input" id="sens-base-unit" min="0.0001" max="1" step="any" value="0.02">
+                    </label>
+                </div>
+                <div class="sens-grid">
+                    <label class="sens-field">Baseline XFactorAiming
+                        <input type="number" class="sens-input" id="sens-base-xf" min="0.0001" max="1" step="any" value="0.02">
+                    </label>
+                </div>
+
+                <div class="card-label" style="margin-top:18px;">Your advanced settings</div>
+                <div class="sens-grid">
+                    <label class="sens-field">Your aspect ratio
+                        <select id="sens-user-aspect" class="sens-input sens-aspect-select"></select>
+                    </label>
+                    <label class="sens-field">Trim multiplier (fine tuning)
+                        <input type="number" class="sens-input" id="sens-trim" min="0.5" max="2" step="0.01" value="1">
+                    </label>
+                </div>
+                <div class="sens-grid">
+                    <label class="sens-field">Your MouseSensitivityMultiplierUnit
+                        <input type="number" class="sens-input" id="sens-user-unit" min="0.0001" max="1" step="any" value="0.02">
+                    </label>
+                    <label class="sens-field">Your XFactorAiming
+                        <input type="number" class="sens-input" id="sens-user-xf" min="0.0001" max="1" step="any" value="0.02">
+                    </label>
+                </div>
+                <div class="slider-hint">Only change these if you edited GameSettings.ini. Defaults are 0.02 for both.</div>
+
+                <div class="card-label" style="margin-top:18px;">Other scope ADS sliders (only if you use them)</div>
+                <div class="sens-grid" id="sens-other-ads"></div>
+
+                <div class="card-label" style="margin-top:18px;">Baseline scope per gun</div>
+                <div class="slider-hint">Defaults assume ACOG (2.5x) on Attacker guns and Holo (1.0x) on Defender automatic weapons. Override a gun if the baseline used a different scope.</div>
+                <div id="sens-gun-zooms" class="gun-zoom-grid"></div>
+
+                <div class="adv-note">
+                    Unverified baseline assumptions (all editable above): FOV 90°, aspect 4:3, default INI multipliers,
+                    per-gun scope defaults. Only 1.0x (60) and 2.5x (67) have calibrated baseline ADS values; other
+                    baseline zooms are not invented. Windows pointer speed must be 6/11 with Enhance Pointer Precision off.
+                </div>
+            </div>
+        </details>
+        </div>
+
+        <div id="tab-settings" class="tab-content">
+        <div class="card">
+            <div class="card-label">Game Config <span class="current-badge" id="current-config-badge"></span></div>
+            <div class="config-file-row">
+                <select id="config-files-dropdown"></select>
+            </div>
+            <div class="config-file-row" style="margin-top:8px;">
+                <input type="text" id="new-config-name" placeholder="New config name...">
+                <button class="btn btn-save" id="create-config-btn">Create</button>
+                <button class="btn btn-delete" id="delete-config-btn">Delete</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Gun Config</div>
+            <input type="text" id="config-search" placeholder="Search guns..." style="width:100%;margin-bottom:8px;">
+            <select id="configs-dropdown"></select>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Save Config</div>
+            <div class="save-row">
+                <input type="text" id="gun-name" placeholder="Gun name..." maxlength="50">
+                <button class="btn btn-save" id="save-btn">Save</button>
+            </div>
+        </div>
+
+        <div class="card" style="text-align:center;display:flex;gap:8px;justify-content:center;">
+            <button class="btn btn-overwrite" id="overwrite-btn">Overwrite Selected</button>
+            <button class="btn btn-delete" id="delete-btn">Delete Selected</button>
+        </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
