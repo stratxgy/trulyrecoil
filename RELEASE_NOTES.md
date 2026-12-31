@@ -6,7 +6,7 @@ Recoil compensation and rapid-fire controller for Windows with a browser UI, pow
 
 - **Rainbow Six Siege sensitivity conversion** — use your own sensitivity, DPI, FOV and scope ADS settings; the shipped R6 presets are converted automatically at runtime (off by default, per config file; Rust unaffected).
 - **One-click Windows setup** — double-click `install.bat` once, then launch with `start.bat`. No administrator rights, no pip/venv knowledge required. Python 3.10–3.14 supported; older versions are detected with clear instructions.
-- **Phone/tablet access made easy** — localhost-only by default; run `start.bat --lan` to print reachable LAN URLs for your active adapters.
+- **Phone/tablet access made easy** — localhost-only by default; a native Windows Yes/No dialog on every normal `start.bat` launch asks whether to allow LAN access (default No, closing = No, mouse-friendly). Choose Yes or run `start.bat --lan` to print reachable LAN URLs for your active adapters; command-line arguments skip the dialog for unattended use.
 - **Hardened auth** — optional shared token (`--token`) is exchanged for an HttpOnly SameSite cookie; tokens never appear in request URLs or logs.
 - **Optional HTTPS** — built-in `--ssl-certfile` / `--ssl-keyfile` options, or use a reverse proxy.
 - **Cleaner console** — concise startup banner with version/config/URLs; routine HTTP polling is suppressed; `--verbose` available for troubleshooting.
@@ -25,8 +25,8 @@ Recoil compensation and rapid-fire controller for Windows with a browser UI, pow
 1. Download and extract the v1.3.0 ZIP to a writable folder (Desktop/Documents).
 2. Install Python 3.10+ from python.org (tick "Add python.exe to PATH") if you don't already have it.
 3. Double-click `install.bat` and wait for "Installation complete!".
-4. Double-click `start.bat` and open the printed URL (default `http://localhost:8000/`).
-5. For phone/tablet access: `start.bat --lan` (optionally add `--token mysecret`).
+4. Double-click `start.bat`. On a normal launch a native Windows Yes/No dialog asks whether to allow access from other devices on your local network (**No** is the default and closing it counts as No). Click No for localhost-only, or Yes for phone/tablet access on the same Wi-Fi. Passing command-line arguments skips the dialog.
+5. For unattended LAN access: `start.bat --lan` (optionally add `--token mysecret`).
 
 ## Updating from v1.2.2 or earlier
 

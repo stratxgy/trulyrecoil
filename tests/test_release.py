@@ -29,6 +29,7 @@ def test_release_package_contains_required_files():
     required = [
         "install.bat",
         "start.bat",
+        "network_prompt.ps1",
         "truly.py",
         "requirements.txt",
         "requirements-dev.txt",

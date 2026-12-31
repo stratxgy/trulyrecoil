@@ -41,10 +41,11 @@ Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profi
    - If anything fails, the window stays open with an explanation.
 5. Double-click **`start.bat`** to launch Truly Recoil.
    - Truly prints the web interface address(es) and starts the server.
+   - On a normal launch (no command-line arguments) a native Windows **Yes/No** dialog asks whether to allow access from other devices on your local network. **No** is the default and recommended; click No (or close the dialog with **X**) for this PC only, or click Yes for phone/tablet access on the same Wi-Fi. It is fully usable with only a mouse.
    - Open the printed local address in your browser (default: `http://localhost:8000/`).
    - Connect your MAKCU device; the Status card shows **MAKCU: connected** once it is detected.
 
-> **Single launcher:** `start.bat` is the only supported launcher. It always uses the local `.venv` Python created by `install.bat`, so you do not need to understand Python, pip, or virtual environments. Command-line options such as `--lan`, `--port`, `--token` are passed through by `start.bat`.
+> **Single launcher:** `start.bat` is the only supported launcher. It always uses the local `.venv` Python created by `install.bat`, so you do not need to understand Python, pip, or virtual environments. Command-line options such as `--lan`, `--host`, `--port`, `--token` are passed through by `start.bat`; passing any argument skips the graphical dialog for unattended launches.
 
 ### Manual installation (developers only)
 
@@ -80,17 +81,36 @@ You can use your own settings instead: open the **Sensitivity** tab, enter your 
 
 ## Local and LAN access
 
-By default Truly binds only to **localhost (`127.0.0.1`)** — other devices cannot connect.
+Truly always binds only to **localhost (`127.0.0.1`)** by default — other devices cannot connect unless you enable LAN access.
 
-### Access from a phone, tablet, or another PC (same Wi-Fi/LAN)
+### Normal launch: graphical network access prompt
 
-Run:
+When you launch `start.bat` normally (double-click or run it with **no arguments**), a native Windows **Yes/No** dialog appears every time:
 
-```bat
-start.bat --lan
-```
+> **Truly Recoil - Network Access**
+> Allow other devices on your local network to access Truly?
+> **YES** – Phone, tablet, or another PC on the same Wi-Fi/LAN can open the Truly web interface using the network address of this PC. Localhost access on this PC still works. Use only on a trusted network; add `--token` (and HTTPS) for protection.
+> **NO** – Only this PC can access Truly (localhost only). Recommended if you do not need phone/tablet control.
 
-`--lan` is the same as `--host 0.0.0.0`. Truly detects usable local IPv4 addresses (default-route adapter first, plus other Ethernet/Wi-Fi/VPN/virtual adapters) and prints them alongside the localhost address:
+- It is a standard Windows dialog and is fully usable with **only a mouse** (click **Yes** or **No**).
+- **No is the default button** for security (pressing Enter or closing the dialog with **X** counts as No).
+- **Yes** enables LAN access (same as `--lan`) and the startup banner shows all detected Network URL(s). **No** keeps the secure localhost-only default.
+- Truly never displays `0.0.0.0` as a browser address and never changes Windows Firewall or exposes itself to the public internet.
+
+### Unattended launches (command-line arguments)
+
+Passing **any command-line argument** skips the graphical dialog, so scripts and shortcuts never block. Choose the network mode explicitly:
+
+- `start.bat --lan` — enable LAN access without prompting (same as `--host 0.0.0.0`).
+- `start.bat --host 127.0.0.1` — localhost-only without prompting.
+- `start.bat --lan --token mysecret` — LAN access with authentication, no prompt.
+- `start.bat --help` — show CLI help, no prompt.
+
+`--lan` and `--host` cannot be combined with conflicting values.
+
+### Phone, tablet, or another PC (same Wi-Fi/LAN)
+
+Choose **Yes** in the dialog or run `start.bat --lan`. Truly detects usable local IPv4 addresses (default-route adapter first, plus other Ethernet/Wi-Fi/VPN/virtual adapters) and prints them alongside the localhost address:
 
 ```
   Truly Recoil v1.3.0
@@ -159,7 +179,7 @@ By default Truly serves plain HTTP. On a LAN, anyone on the same network could s
 
 | Option | Default | Description |
 |---|---|---|
-| `--lan` | off | Enable LAN/phone access (same as `--host 0.0.0.0`). |
+| `--lan` | off | Enable LAN/phone access without the graphical prompt (same as `--host 0.0.0.0`). |
 | `--host <addr>` | `127.0.0.1` | Bind address. Localhost-only by default. Cannot be combined with `--lan`. |
 | `--port <n>` | `8000` | Port to listen on. |
 | `--token <value>` | none | Require a shared token. Prints `#token=...` URLs; browser exchanges it for an HttpOnly cookie. |
@@ -167,11 +187,14 @@ By default Truly serves plain HTTP. On a LAN, anyone on the same network could s
 | `--ssl-keyfile <pem>` | none | TLS private key for built-in HTTPS (requires `--ssl-certfile`). |
 | `-v`, `--verbose`, `--debug` | off | Verbose/debug logging, including every HTTP request. |
 
+> The graphical network access dialog is shown only when `start.bat` is launched with **no arguments**. Passing any argument skips it entirely.
+
 Examples:
 
 ```bat
-start.bat
-start.bat --lan
+start.bat                 # local launch: shows the Yes/No network dialog (default No)
+start.bat --lan           # LAN access, no dialog
+start.bat --host 127.0.0.1   # localhost only, no dialog
 start.bat --lan --token mysecret
 start.bat --lan --port 9000 --token mysecret
 start.bat --lan --token mysecret --ssl-certfile cert.pem --ssl-keyfile key.pem
@@ -207,7 +230,8 @@ Default output is intentionally concise:
 | Package download/install fails | Check your internet connection, proxy, or antivirus. Run `install.bat` again. You can delete `.venv` to start clean. |
 | `.venv` creation fails | Move the folder to a writable location such as Desktop/Documents; avoid `Program Files` or very long paths. Make sure Python was installed with the default `venv`/`pip` options. |
 | Browser says `TOKEN REQUIRED` | Open the exact printed URL including `#token=...` (or clear old cookies for the site and reopen the URL). |
-| Phone/tablet can't open the page | Start with `--lan`, open the Network URL (not localhost), allow Python/port 8000 on Private networks in Windows Firewall, check VPN/AP isolation, and make sure both devices are on the same network. |
+| Phone/tablet can't open the page | Choose **Yes** in the startup dialog (or start with `--lan`), open the Network URL (not localhost), allow Python/port 8000 on Private networks in Windows Firewall, check VPN/AP isolation, and make sure both devices are on the same network. |
+| No network dialog appeared | The dialog is shown only when `start.bat` is launched with no arguments. Arguments such as `--lan` or `--host 127.0.0.1` intentionally skip it for unattended use. If you double-click `start.bat` and still see no dialog, make sure Windows PowerShell is available (built into Windows 10/11). |
 | Port already in use | Use another port, e.g. `start.bat --port 8001`, and open the printed URL. |
 | MAKCU shows disconnected | Check the USB connection/driver and device firmware (official firmware at release time: V4.122). Truly retries in the background and logs the first connection failure; it logs again when the device connects. |
 | R6 recoil is slightly off | Confirm Windows pointer speed is 6/11 with Enhance Pointer Precision off, set your in-game ADS mode/values and FOV correctly, select the right gun preset and optic, and use Advanced -> Trim for fine tuning. Baseline FOV/aspect/scope defaults are editable assumptions. |
@@ -225,9 +249,10 @@ config_store.py    Locked, atomic JSON config/settings storage with filename val
 mouse/makcu.py     MAKCU hardware wrapper (connect, button monitoring, move/click)
 static/            index.html, app.js, style.css (no build step)
 configs/           r6.json, rust.json (presets); settings.json is generated at runtime (gitignored)
-tests/             pytest suite incl. Playwright real-browser E2E
+tests/             pytest suite incl. Playwright real-browser E2E and launcher/release checks
 install.bat        One-click Windows installer (detects Python, creates .venv, installs requirements)
-start.bat          Single supported launcher (CLI options pass through)
+start.bat          Single supported launcher (CLI options pass through; no-arg launch shows network dialog)
+network_prompt.ps1 Native Windows Yes/No network access dialog used by start.bat (built-in PowerShell/WinForms)
 requirements.txt   Runtime dependencies
 requirements-dev.txt  Test/dev dependencies (pytest, httpx, playwright)
 AGENTS.md          Contributor/AI project instructions

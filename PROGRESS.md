@@ -185,6 +185,16 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
   `run.bat` was removed and README/AGENTS/RELEASE_NOTES references updated. `start.bat`
   messages explain missing/incomplete installation and still pass all CLI arguments through.
   `install.bat` completion output mentions `start.bat --lan`.
+- **Graphical network access prompt**: added `network_prompt.ps1` (built-in Windows PowerShell
+  + WinForms `MessageBox.Show`, YesNo + Question icon, `Button2` default = No, only
+  `DialogResult.Yes` exits 0). `start.bat` shows it on every normal no-argument launch; any
+  argument (`--lan`, `--host`, `--help`, `--port`, ...) skips it for unattended launches. Closing
+  the dialog/X counts as No because only Yes enables `--lan`. Fully mouse-usable; message explains
+  Yes/No consequences, trusted-network advice and firewall note. Verified on this PC via native
+  window automation: dialog found, No button has `BS_DEFPUSHBUTTON` default, clicking No starts
+  localhost-only banner, clicking Yes starts LAN banner with Network URLs; `start.bat --help`
+  skips the dialog. `tests/test_launcher.py` covers batch flow, script defaults/message and
+  PowerShell syntax. README/AGENTS/CHANGELOG/RELEASE_NOTES updated.
 - **LAN access & networking**: added `--lan` (same as `--host 0.0.0.0`, cannot combine with a
   conflicting `--host`). Default remains `127.0.0.1`. `truly.get_local_ips()` combines the
   default-route IPv4 with hostname-resolved IPv4s, filters loopback/link-local/unspecified/
@@ -211,7 +221,11 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
   banner localhost/LAN URLs (no `0.0.0.0`), concise default logging vs error warnings, verbose
   access logs without token leakage, legacy v1.2.2 `settings.json` load compatibility.
 - **Verification (same Windows 11 Pro x64 PC, non-elevated user; no separate physical PCs):**
-  - Local Python 3.11.9 full suite: **146 passed** (`node --check static/app.js` OK).
+  - Local Python 3.11.9 full suite: **150 passed** (`node --check static/app.js` OK).
+  - Dependency matrix/tests from the final release-preparation code (before the GUI prompt-only
+    change, which affects only `start.bat` + `network_prompt.ps1` + docs/tests): Python
+    **3.10.22, 3.12.16, 3.13.18, 3.14.11** → each **146 passed**; after adding GUI prompt tests
+    local Python 3.11.9 and fresh clone/final checks → **150 passed** (see final report).
   - Final dependency matrix (`requirements-dev.txt` + `pip check` clean) with full pytest:
     Python **3.10.22, 3.12.16, 3.13.18, 3.14.11** → each **146 passed** (standalone
     uv-managed Pythons in fresh venvs on the same machine).
@@ -233,6 +247,12 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
     Ctrl+C codes and 3 as normal shutdown (no error/pause message).
   - README external links checked via HTTP: GitHub repo/releases/issues, both Ubisoft guides,
     app.makcu.com, python.org → all 200.
+  - Real `start.bat` graphical prompt automated with Win32 calls: native dialog title
+    `Truly Recoil - Network Access` appears; `&No` is the default push button; clicking No
+    starts localhost-only (`Network:` absent, `LAN/phone access` hint present); clicking Yes
+    starts with Network URLs, localhost URL and no `0.0.0.0`; `start.bat --help` exits 0
+    without showing the dialog. (Closing X is treated as No by script logic: only
+    `DialogResult.Yes` returns exit code 0; not separately mouse-clicked in automation.)
   - Not yet on final release-prep commit: 3.10/3.12/3.13/3.14 were tested with `uv venv` +
     pip directly for matrix after release-prep changes; `install.bat` itself was additionally
     verified on 3.10–3.14 in the previous security pass and on 3.11/3.9/fake-missing in this pass.

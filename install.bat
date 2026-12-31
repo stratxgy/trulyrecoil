@@ -142,7 +142,8 @@ echo   Installation complete!
 echo  ============================================
 echo.
 echo  Double-click start.bat to launch Truly.
-echo  For phone/tablet access later, run: start.bat --lan
+echo  It will ask whether to allow phone/tablet access (default: No).
+echo  For unattended LAN launches: start.bat --lan
 echo.
 if not defined TRULY_NO_PAUSE pause
 exit /b 0

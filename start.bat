@@ -18,7 +18,16 @@ if not exist "%SCRIPT_DIR%truly.py" (
 "%VENV_PY%" -c "import fastapi, uvicorn, pydantic, makcu" >nul 2>&1
 if errorlevel 1 goto :not_installed
 
-"%VENV_PY%" "%SCRIPT_DIR%truly.py" %*
+rem Normal launch (no command-line arguments): ask via a native Windows Yes/No dialog.
+rem Any explicit argument skips the dialog for unattended launches (--lan / --host etc.).
+set "LAN_ARG="
+if not "%~1"=="" goto :launch
+powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%SCRIPT_DIR%network_prompt.ps1"
+if errorlevel 1 goto :launch
+set "LAN_ARG=--lan"
+
+:launch
+"%VENV_PY%" "%SCRIPT_DIR%truly.py" %* %LAN_ARG%
 set "EXIT_CODE=%ERRORLEVEL%"
 rem 0 = normal exit; 3221225786 / -1073741510 = Ctrl+C; 3 = console break/signal.
 if "%EXIT_CODE%"=="0" exit /b 0

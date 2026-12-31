@@ -31,13 +31,22 @@ static/            index.html, app.js, style.css (frontend; no bundler)
 configs/           r6.json, rust.json (game gun presets). settings.json is runtime state (gitignored)
 tests/             pytest suite including real-browser Playwright E2E
 install.bat        One-click Windows installer: detect Python, create .venv, bootstrap pip, install deps
-start.bat          Single supported Windows launcher: runs truly.py through .venv\Scripts\python.exe
+start.bat          Single supported Windows launcher: no-arg launch shows the native LAN dialog,
+                   any CLI arguments skip the dialog and pass through to truly.py
+network_prompt.ps1 Built-in Windows PowerShell/WinForms Yes/No dialog (default No, close = No)
 requirements.txt   Runtime dependencies
 requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
 ```
 
 ### Runtime data flow
 
+- `start.bat` is the single supported launcher. With **no arguments** it first verifies the
+  `.venv`/dependencies, then runs `network_prompt.ps1` (native WinForms Yes/No dialog, default
+  No via `Button2`, closing counts as No; only `DialogResult.Yes` adds `--lan`) and finally
+  launches `truly.py` with `--lan` if Yes. With **any argument** it skips the dialog entirely
+  and passes the arguments through (`--lan`, `--host`, `--port`, `--token`, `--verbose`, etc.).
+  `PYTHONUTF8=1` is set for Unicode paths. Batch tests that must not block should pass an
+  argument (e.g. `start.bat --help`) or automate the native dialog.
 - CLI defaults to `--host 127.0.0.1` (local-only); `--lan` (or `--host 0.0.0.0`) opts into LAN
   access. `get_local_ips()` enumerates usable IPv4 addresses (default-route first, then
   hostname-resolved private/public addresses) so the LAN banner shows real reachable URLs and
@@ -165,6 +174,8 @@ node --check static/app.js    # if JS changed
 - Security tests (`tests/test_security.py`) cover token redaction in logs, sanitized access
   logs, generic 401 bodies, CLI localhost default and fragment-token banner. E2E token test
   asserts no token appears in browser request URLs and that the cookie is HttpOnly/Strict.
+- Also test `network_prompt.ps1` syntax with PowerShell and `start.bat` no-arg behavior when
+  the dialog is automated (Yes adds `--lan`; No/close keeps localhost; default button is No).
 - Do not claim physical MAKCU hardware behavior was verified unless it actually was, and
   clearly distinguish simulated tests (e.g. missing Python via restricted PATH) from real
   testing on separate machines.
