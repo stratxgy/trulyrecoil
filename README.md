@@ -1,6 +1,4 @@
 # Truly Recoil
-> [!CAUTION]
-> By default this program uses the settings it was tuned for and does not automatically account for your dpi, sens, windows sens or any other sensitivities. The current sens for r6 is 4-4 800 dpi 60 holo 67 acog advanced zoom. You can use the Sensitivity tab to convert the values to your own R6 settings, or manually tweak the values.
 
 
 A recoil control script with a web UI, powered by a makcu.
