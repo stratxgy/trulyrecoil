@@ -208,5 +208,17 @@
         "horizontal": 0.0,
         "horizontal_delay_ms": 0,
         "horizontal_duration_ms": 0
+    },
+    "scorpion-evo-3-a1": {
+        "pull_down": 48.0,
+        "horizontal": 2.0,
+        "horizontal_delay_ms": 0,
+        "horizontal_duration_ms": 0
+    },
+    "spsmg9": {
+        "pull_down": 39.0,
+        "horizontal": 5.0,
+        "horizontal_delay_ms": 0,
+        "horizontal_duration_ms": 0
     }
 }
