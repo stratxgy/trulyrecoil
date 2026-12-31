@@ -8,6 +8,9 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from humanization import Humanizer
+from state import RAPID_FIRE_MS_MAX
+
 logger = logging.getLogger(__name__)
 
 TICK_INTERVAL_S = 0.01
@@ -130,6 +133,8 @@ class ControlEngine:
         self._rf_active = threading.Event()
         self._io_lock = threading.Lock()
         self._recoil = RecoilCompensator()
+        self._humanizer = Humanizer()
+        self._humanization_active = False
         self._threads: list[threading.Thread] = []
 
     # -- lifecycle ---------------------------------------------------------
@@ -172,11 +177,35 @@ class ControlEngine:
     def new_loop_state(self) -> RecoilLoopState:
         return RecoilLoopState()
 
+    def _active_humanization(self):
+        """Return the active Humanization snapshot or None (cheap when off)."""
+        runtime = self.state.get_humanization_runtime()
+        if runtime is None:
+            if self._humanization_active:
+                self._humanizer.sync(False, 0)
+                self._humanization_active = False
+            return None
+        if self._humanizer.sync(True, runtime.seed):
+            self._humanization_active = True
+        return runtime
+
+    def _humanized_rapid_fire_delay(self, base_delay_ms: int) -> int:
+        humanization = self._active_humanization()
+        if humanization is None:
+            return base_delay_ms
+        return self._humanizer.timing_delay_ms(
+            base_delay_ms,
+            humanization.timing_jitter_pct,
+            max_ms=RAPID_FIRE_MS_MAX,
+        )
+
     # -- recoil / button tick ---------------------------------------------
     def process_recoil_tick(self, now: float, dt: float, ls: RecoilLoopState) -> None:
         """Process one recoil/button tick (controller is assumed connected)."""
         state = self.state
         controller = self.controller
+        # Sync enable/seed transitions even while no recoil hold is active.
+        humanization = self._active_humanization()
 
         btn = state.get_toggle_button()
         toggle_pressed = controller.get_button_state(btn) if btn else False
@@ -216,13 +245,26 @@ class ControlEngine:
             if ls.lmb_hold_start is None:
                 ls.lmb_hold_start = now
                 self._recoil.reset()
+                self._humanizer.reset_movement()
             hold_ms = (now - ls.lmb_hold_start) * 1000.0
             # Sensitivity conversion (disabled by default -> (1.0, 1.0)).
             scale_x, scale_y = state.get_recoil_scale()
+            pull_down = state.get_active_value() * scale_y
+            horizontal = state.get_horizontal_value() * scale_x
+            # Humanization is applied after scaling, disabled -> no RNG work.
+            if humanization is not None:
+                factor_y, factor_x = self._humanizer.movement_factors(
+                    now,
+                    humanization.vertical_jitter_pct,
+                    humanization.horizontal_jitter_pct,
+                    humanization.variation_interval_ms,
+                )
+                pull_down *= factor_y
+                horizontal *= factor_x
             dx, dy = self._recoil.step(
                 dt_s=dt,
-                pull_down=state.get_active_value() * scale_y,
-                horizontal=state.get_horizontal_value() * scale_x,
+                pull_down=pull_down,
+                horizontal=horizontal,
                 hold_ms=hold_ms,
                 delay_ms=state.get_horizontal_delay(),
                 duration_ms=state.get_horizontal_duration(),
@@ -233,6 +275,7 @@ class ControlEngine:
         else:
             ls.lmb_hold_start = None
             self._recoil.reset()
+            self._humanizer.reset_movement()
 
     def _recoil_loop(self) -> None:
         ls = self.new_loop_state()
@@ -286,13 +329,16 @@ class ControlEngine:
                 except Exception:
                     logger.exception("Error during rapid-fire click")
                 state = self.state
-                delay_ms = compute_rapid_fire_delay_ms(
+                base_delay_ms = compute_rapid_fire_delay_ms(
                     state.get_rapid_fire_random_enabled(),
                     state.get_rapid_fire_delay_ms(),
                     state.get_rapid_fire_random_min(),
                     state.get_rapid_fire_random_max(),
                     self._rng,
                 )
+                # Optional timing humanization layers on top of the existing
+                # fixed/random rapid-fire delay without changing it when off.
+                delay_ms = self._humanized_rapid_fire_delay(base_delay_ms)
                 # Schedule from when the click started so the click's own
                 # duration does not stretch the configured delay.
                 next_click = now + delay_ms / 1000.0

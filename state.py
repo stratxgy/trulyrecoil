@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from humanization import HumanizationRuntime, HumanizationSettings
 from sensitivity import (
     SensitivityProfile,
     compute_scales,
@@ -44,6 +45,7 @@ GLOBAL_SETTINGS_FIELDS = [
     "require_rmb",
     "current_config_file",
     "sensitivity",
+    "humanization",
 ]
 
 
@@ -75,6 +77,8 @@ class Settings(BaseModel):
     )
     # Per game-config-file sensitivity conversion profile (disabled by default).
     sensitivity: dict[str, SensitivityProfile] = Field(default_factory=dict)
+    # Optional humanization (global, disabled by default).
+    humanization: HumanizationSettings = Field(default_factory=HumanizationSettings)
 
     @field_validator("sensitivity", mode="before")
     @classmethod
@@ -115,6 +119,11 @@ class Settings(BaseModel):
         for name in cls.model_fields:
             if name not in raw:
                 continue
+            if name == "humanization":
+                # Validate nested Humanization fields independently so one
+                # corrupt value does not discard other saved preferences.
+                data[name] = HumanizationSettings.from_partial(raw[name])
+                continue
             try:
                 validated = cls.model_validate({name: raw[name]})
                 data[name] = getattr(validated, name)
@@ -147,6 +156,7 @@ class AppState:
             name: profile.model_copy(deep=True)
             for name, profile in s.sensitivity.items()
         }
+        self.humanization = s.humanization.model_copy(deep=True)
         self.current_gun = ""
 
     @classmethod
@@ -319,6 +329,44 @@ class AppState:
             result = compute_scales(profile, self.current_gun)
             return result.scale_x, result.scale_y
 
+    # -- humanization ------------------------------------------------------
+    def get_humanization_settings(self) -> HumanizationSettings:
+        with self.lock:
+            return self.humanization.model_copy(deep=True)
+
+    def set_humanization_settings(self, value) -> HumanizationSettings:
+        with self.lock:
+            validated = (
+                value
+                if isinstance(value, HumanizationSettings)
+                else HumanizationSettings.model_validate(value)
+            )
+            self.humanization = validated.model_copy(deep=True)
+            return self.humanization.model_copy(deep=True)
+
+    def reset_humanization_settings(self) -> HumanizationSettings:
+        with self.lock:
+            self.humanization = HumanizationSettings()
+            return self.humanization.model_copy(deep=True)
+
+    def get_humanization_runtime(self) -> HumanizationRuntime | None:
+        """Return a lightweight active snapshot, or None when disabled.
+
+        Keeping the disabled path allocation-free matters because the recoil
+        loop calls this every tick even when Humanization is off.
+        """
+        with self.lock:
+            h = self.humanization
+            if not h.enabled:
+                return None
+            return HumanizationRuntime(
+                seed=h.seed,
+                vertical_jitter_pct=h.vertical_jitter_pct,
+                horizontal_jitter_pct=h.horizontal_jitter_pct,
+                timing_jitter_pct=h.timing_jitter_pct,
+                variation_interval_ms=h.variation_interval_ms,
+            )
+
     # -- rapid fire --------------------------------------------------------
     def set_rapid_fire_enabled(self, enabled):
         with self.lock:
@@ -402,6 +450,8 @@ class AppState:
                         name: profile.model_dump()
                         for name, profile in self.sensitivity.items()
                     }
+                elif field == "humanization":
+                    value = self.humanization.model_dump()
                 snapshot[field] = value
             return snapshot
 

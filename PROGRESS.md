@@ -1,6 +1,6 @@
 # PROGRESS.md — Truly Recoil (recovery branch)
 
-_Last updated: 2026-12-30 (pre-release QA pass)_
+_Last updated: 2026-12-30 (Humanization + UI consistency pass)_
 
 ## Branch / commit state
 
@@ -14,6 +14,8 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
   “Harden auth, network defaults and Python install portability”
 - v1.3.0 release-preparation changes are committed on top of `a8fd14d`; exact tip hash is in
   `git log --oneline -5` / the final session report.
+- Humanization + UI consistency pass is committed on top of `64f5dbc` on `recovery` (see
+  `git log --oneline -1`); `main` remains untouched at `d43a957` (no merge/release/tag).
 - Working config/attribution files resolved in this QA pass:
   - `configs/r6.json` — added `scorpion-evo-3-a1` (pull 48, horizontal 2) and `spsmg9`
     (pull 39, horizontal 5), plus trailing newline. **Included** in commit (intentional,
@@ -25,6 +27,68 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
     `secretlay3r` and `blainsage` attributions remain (no diff vs HEAD).
 
 ## Completed work
+
+### Humanization feature + UI consistency pass (latest)
+
+- **Existing randomization reviewed first**: the only prior randomization was Rapid Fire's
+  `rapid_fire_random_enabled/min/max` (uniform integer delay range via `compute_rapid_fire_delay_ms`
+  + engine `random.Random`). It is preserved unchanged and independent for backward
+  compatibility. Humanization adds optional movement variation and bounded timing variation on
+  top of the chosen base rapid-fire delay (range first, then timing jitter), so both can be used
+  together without redefining existing controls. `tests/test_control.py` rapid-fire tests and
+  existing behavior when Humanization is off remain unchanged.
+- **New pure module `humanization.py`** (no FastAPI/MAKCU imports):
+  - `HumanizationSettings` Pydantic model (global, part of `Settings.humanization`):
+    `enabled=False` (master toggle), `mode="simple"|"advanced"`, `vertical_jitter_pct=8.0`,
+    `horizontal_jitter_pct=8.0`, `timing_jitter_pct=10.0`, `variation_interval_ms=100`,
+    `seed=1337`; bounds jitter 0–50%, interval 20–1000 ms, seed 0–2147483647;
+    `allow_inf_nan=False`. `from_partial` validates nested fields independently for corrupt/legacy
+    settings.
+  - `Humanizer`: independent deterministic RNG streams (`f"{seed}:movement"`,
+    `f"{seed}:timing"`), cached movement factors resampled only when the interval elapsed
+    (2 draws per interval; no draws for 0% axes), timing jitter clamp 1–5000 ms, reseed/enable
+    resets to a clean reproducible sequence, thread-safe lock. Pure/offline unit-testable.
+  - `HumanizationRuntime` lightweight frozen snapshot; `AppState.get_humanization_runtime()`
+    returns `None` (no allocation) when disabled.
+- **Engine integration (`control_loop.py`)**: movement jitter applied after sensitivity scaling
+  and before `RecoilCompensator.step`; factors reset per hold and cached across ticks; timing
+  jitter applied in the rapid-fire loop after existing fixed/random base delay; no extra threads,
+  no new dependencies. Disabled path only adds one lock/bool check per recoil tick; existing
+  tests expecting exact moves still pass.
+- **State/settings/API**: `Settings.humanization` included in `GLOBAL_SETTINGS_FIELDS` and
+  persisted atomically via `SettingsPersister`; `AppState.get/set/reset_humanization_settings`
+  and `get_humanization_runtime`; routes `GET/PUT /humanization` and `POST /humanization/reset`
+  (validated by Pydantic, 422 on invalid). Added JSON-safe `RequestValidationError` handler so
+  non-finite payloads return 422 instead of 500. Reset only resets Humanization (off + defaults).
+  Old `settings.json` files without `humanization` load with defaults/off.
+- **UI**: new fifth **Humanize** tab (`#tab-humanization`) with master ON/OFF toggle, Simple /
+  Advanced segmented mode buttons, mouse/touch sliders + paired numeric fields (Simple: movement
+  both axes + timing; Advanced: vertical/horizontal + variation interval + timing), deterministic
+  seed field + **New Seed** button, **Reset to Defaults** button, live status and validation
+  message. Debounced save queue with edit-version guards prevents stale responses overwriting
+  newer edits; invalid/extreme values are blocked client-side and by API. All controls work
+  without a keyboard.
+- **UI consistency pass**: CSS variables for theme colors/radii/font; one system-safe font stack
+  applied to body + all form controls/buttons (removed external Google Fonts `@import`, no
+  external font/network request); consistent card/button/input/toggle styling and focus-visible
+  outlines; replaced scattered inline styles with spacing/helper classes; 5-tab CSS grid fits
+  1280/420/390/375/320 px without overflow or clipped tab text (verified in Playwright/DOM).
+- **Tests**: `tests/test_humanization.py` (38 tests: defaults/roundtrip/legacy/corrupt partial,
+  bounds + non-finite rejection, deterministic/bounded movement + timing sequences, interval
+  caching, seed reset, offline fake-controller exact/disabled/reproducible engine runs, API
+  persistence/restart/reset, legacy settings). Playwright E2E updated for 5 tabs/mobile overflow
+  and added `test_humanization_ui_flow` (defaults, toggle, Simple/Advanced, invalid value,
+  New Seed, Reset, reload persistence). `tests/test_release.py` requires `humanization.py`.
+- **Docs**: README (Humanization section, API, structure, updating/backward compatibility,
+  testing), CHANGELOG, AGENTS, RELEASE_NOTES, this file.
+- **Performance**: disabled -> no RNG draws/allocations beyond one state lock bool check per
+  recoil tick; enabled -> at most 2 RNG draws per movement interval while recoil is held
+  (default 100 ms interval => 20 draws/s max) and 1 draw per rapid-fire click; no extra
+  threads/dependencies. CPU effect is negligible.
+- **Verification**: local Python 3.11.9 full suite including Playwright E2E -> **189 passed**
+  (`tests/test_humanization.py` is 38 tests), `node --check static/app.js` OK; five-tab/responsive
+  DOM audit at 1280/420/390/375/320 px shows no tab text overflow and one computed font stack
+  across all visible elements.
 
 ### Architecture refactor (commit b5cc847)
 
@@ -305,9 +369,14 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
    no real missing-Python machine (simulated via restricted PATH), no Python 3.15+, no other OS.
    Installer was run in a non-elevated Medium-integrity user session (no admin), not under a
    separate standard-user account.
-7. **Long-running stability**: engine/persister threads tested via start/stop in tests and E2E;
+7. **Humanization**: deterministic/offline behavior, bounds, persistence, reset and UI flow are
+   automated-tested; subjective in-game human-like feel and physical MAKCU timing/jitter have not
+   been manually evaluated. It provides bounded movement/timing variation only (no aim prediction
+   or complex behavioral model). Movement jitter resamples per interval; timing jitter is applied
+   per rapid-fire click.
+8. **Long-running stability**: engine/persister threads tested via start/stop in tests and E2E;
    no multi-hour soak test, no real hardware polling/jitter test.
-7. **Release tasks intentionally not done**: no merge to `main`, no tag/release publication.
+9. **Release tasks intentionally not done**: no merge to `main`, no tag/release publication.
 
 ## How to resume quickly
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -12,6 +13,8 @@ from contextlib import asynccontextmanager
 from urllib.parse import quote, unquote
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -25,6 +28,7 @@ from config_store import (
     normalize_filename,
 )
 from control_loop import ControlEngine, MouseController
+from humanization import HumanizationSettings, humanization_meta
 from sensitivity import SensitivityProfile, sensitivity_meta
 from state import (
     DEFAULT_CONFIG_FILE,
@@ -53,6 +57,17 @@ _TOKEN_QUERY_RE = re.compile(r"(?i)([?&]token=)([^&\s\"']+)")
 def redact_token(text: str) -> str:
     """Redact ``token=...`` query values from text before logging."""
     return _TOKEN_QUERY_RE.sub(r"\1***", text)
+
+
+def _sanitize_json_value(value):
+    """Make validation error context JSON-safe (reject NaN/Infinity echoes)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): _sanitize_json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_value(item) for item in value]
+    return value
 
 
 class TokenRedactingFilter(logging.Filter):
@@ -285,6 +300,14 @@ def create_app(
             persister.stop()
 
     app = FastAPI(lifespan=lifespan)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        # Starlette's JSONResponse refuses NaN/Infinity; sanitize echoed input
+        # so invalid non-finite payloads return a proper 422 instead of a 500.
+        errors = _sanitize_json_value(jsonable_encoder(exc.errors()))
+        return JSONResponse(status_code=422, content={"detail": errors})
+
     app.state.app_state = state
     app.state.store = store
     app.state.engine = engine
@@ -416,6 +439,32 @@ def create_app(
         return {
             "profile": saved.model_dump(),
             "info": state.get_sensitivity_info(),
+        }
+
+    # -- humanization -----------------------------------------------------
+    @app.get("/humanization", response_class=JSONResponse)
+    async def get_humanization():
+        return {
+            "profile": state.get_humanization_settings().model_dump(),
+            "meta": humanization_meta(),
+        }
+
+    @app.put("/humanization", response_class=JSONResponse)
+    async def put_humanization(profile: HumanizationSettings):
+        saved = state.set_humanization_settings(profile)
+        persister.mark_dirty()
+        return {
+            "profile": saved.model_dump(),
+            "meta": humanization_meta(),
+        }
+
+    @app.post("/humanization/reset", response_class=JSONResponse)
+    async def reset_humanization():
+        saved = state.reset_humanization_settings()
+        persister.mark_dirty()
+        return {
+            "profile": saved.model_dump(),
+            "meta": humanization_meta(),
         }
 
     @app.post("/toggle", response_class=JSONResponse)

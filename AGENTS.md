@@ -6,8 +6,8 @@ Persistent instructions for anyone (human or AI) working in this repository.
 
 Truly Recoil is a Python **FastAPI** server + single-page vanilla JS frontend that drives a
 **MAKCU** hardware mouse emulator for recoil compensation and rapid fire. It ships with
-Rainbow Six Siege and Rust gun presets and includes per-config R6 sensitivity/DPI/FOV
-conversion into the baseline recoil values.
+Rainbow Six Siege and Rust gun presets, per-config R6 sensitivity/DPI/FOV conversion into the
+baseline recoil values, and optional deterministic Humanization for movement/timing variation.
 
 - Python 3.10+ (tested on Windows x64: 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11)
 - Runtime deps: `fastapi>=0.129.0,<1.0`, `uvicorn[standard]>=0.40.0,<1.0`, `pydantic>=2.12.5,<3.0`, `makcu>=2.3.1,<3.0` (`requirements.txt`)
@@ -24,6 +24,7 @@ app.py             FastAPI app factory: REST + WebSocket routes, token auth, sta
                    debounced SettingsPersister, sanitized request logging
 state.py           Settings (Pydantic) + AppState (thread-safe runtime state), ranges/constants
 sensitivity.py     Pure R6 sensitivity/DPI/FOV conversion math + Pydantic profile models
+humanization.py    Pure HumanizationSettings model/bounds + deterministic seeded Humanizer
 control_loop.py    ControlEngine (recoil loop + rapid-fire loop threads), RecoilCompensator
 config_store.py    ConfigStore: validated filenames, locking, atomic JSON writes
 mouse/makcu.py     Static wrapper around the `makcu` Python library (connect, buttons, move/click)
@@ -69,7 +70,10 @@ requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
   Network URLs + plain-HTTP/firewall notes when LAN mode is active.
 - WS updates recoil/rapid-fire parameters and `current_gun`; settings writes are coalesced by
   `SettingsPersister` (250 ms) and flushed on shutdown. Sensitivity profiles are saved via
-  `PUT /sensitivity` for the **current config file**.
+  `PUT /sensitivity` for the **current config file**. Global Humanization settings are saved via
+  `PUT /humanization` and reset via `POST /humanization/reset`; `GET /humanization` returns the
+  profile + bounds metadata. The UI form uses a debounced save queue; validation errors return
+  422 with a JSON-safe error body.
 - Frontend sync: `init()` awaits `bootstrapAuth()` then `await getStatus()` **before**
   opening `/ws` (so persisted settings are not overwritten by HTML defaults). After any local
   change (`noteLocalChange()` in `sendAll`, toggle button, master toggle), `getStatus`
@@ -80,6 +84,15 @@ requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
   - An `_io_lock` serializes hardware moves and clicks.
 - `AppState.get_recoil_scale()` returns `(scale_x, scale_y)`; `process_recoil_tick` multiplies
   raw `pull_down`/`horizontal` values by them. Disabled/absent profile => `(1.0, 1.0)`.
+- Humanization is global and **disabled by default**. When enabled, `ControlEngine` applies
+  movement jitter after sensitivity scaling (multiplying pull-down/horizontal by factors in
+  `[1 - pct/100, 1 + pct/100]`, cached and resampled at most once per `variation_interval_ms`,
+  default 100 ms) and applies timing jitter to the rapid-fire delay *after* the existing
+  fixed/random delay logic (`compute_rapid_fire_delay_ms`) chooses the base delay. It uses
+  independent seeded RNG streams for movement/timing, clamps to the normal rapid-fire range,
+  and must not change behavior when disabled. Existing `rapid_fire_random_*` settings remain
+  backward-compatible and independent. `get_humanization_runtime()` returns `None` when disabled
+  (allocation-free fast path) or a lightweight runtime snapshot when enabled.
 - Current gun (`AppState.current_gun`) is set by the UI when a gun preset is selected and is
   used only for `Auto` optics/baseline zoom selection; it is not persisted to settings.
 
@@ -89,8 +102,12 @@ requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
   horizontal_delay_ms, horizontal_duration_ms}}`. Legacy single-number gun values (e.g. `"gun": 42`)
   must still be read/displayed and preserved by read-modify-write operations.
 - `configs/settings.json` (gitignored, generated at runtime): global settings fields +
-  `"sensitivity": { "<config file>": {enabled, baseline{...}, user{...}, gun_zooms{...}, trim} }`.
-  Missing `sensitivity` or legacy files without it must load fine with conversion disabled.
+  `"sensitivity": { "<config file>": {enabled, baseline{...}, user{...}, gun_zooms{...}, trim} }`
+  + `"humanization": {enabled, mode, vertical_jitter_pct, horizontal_jitter_pct,
+  timing_jitter_pct, variation_interval_ms, seed}`. Missing `sensitivity`/`humanization` or
+  legacy files without them must load fine with conversion and Humanization disabled.
+  Humanization bounds: jitter 0–50%, interval 20–1000 ms, seed 0–2147483647; corrupt nested
+  fields fall back per field via `HumanizationSettings.from_partial`.
 - File names validated by `^[A-Za-z0-9_\- ]+\.json$`; `settings.json` is reserved and excluded
   from game config listings.
 
@@ -140,8 +157,12 @@ Baseline (author's values, do not silently treat assumptions as confirmed):
   imports so it is unit-testable. Avoid non-finite floats (NaN/inf) in state/settings.
 - Frontend: vanilla JS inside `DOMContentLoaded` in `static/app.js`; DOM updates via
   `textContent`/`value` (avoid innerHTML with user data). Sensitivity form saves on `change`
-  via `PUT /sensitivity` with a save queue; sliders send via `/ws`. Preserve the dark theme and
-  `#tab-*` / `data-tab` tab pattern. Mobile breakpoints at 420px/340px must stay overflow-free.
+  via `PUT /sensitivity` with a save queue; Humanization uses a debounced save queue with
+  edit-version guards (`PUT /humanization`, `POST /humanization/reset`); sliders send via `/ws`.
+  Preserve the dark theme CSS variables, single system-safe font stack, and `#tab-*` /
+  `data-tab` tab pattern (five tabs). Mobile breakpoints at 420px/340px must stay overflow-free,
+  including the 320px five-tab row. All controls must remain usable with mouse/touch only
+  (sliders, buttons, New Seed; no keyboard-only path). No external font/CDN dependency.
 - Config edits: preserve legacy formats and unknown gun entries. Never rewrite unrelated
   user values. Any new assumption about game behavior must be documented in README/UI and
   editable.
@@ -176,6 +197,10 @@ node --check static/app.js    # if JS changed
   asserts no token appears in browser request URLs and that the cookie is HttpOnly/Strict.
 - Also test `network_prompt.ps1` syntax with PowerShell and `start.bat` no-arg behavior when
   the dialog is automated (Yes adds `--lan`; No/close keeps localhost; default button is No).
+- Humanization tests (`tests/test_humanization.py` + E2E `test_humanization_ui_flow`): defaults
+  disabled, bounds/validation incl. non-finite JSON, reproducible seeded movement/timing with
+  the fake controller (same seed identical, different seed differs), persistence/restart, legacy
+  settings compatibility, Reset to Defaults, and no behavior change when disabled.
 - Do not claim physical MAKCU hardware behavior was verified unless it actually was, and
   clearly distinguish simulated tests (e.g. missing Python via restricted PATH) from real
   testing on separate machines.
@@ -198,6 +223,7 @@ node --check static/app.js    # if JS changed
 python truly.py --help                 # CLI help
 start.bat --help                       # launcher through .venv
 python -m pytest tests/test_sensitivity.py -q
+python -m pytest tests/test_humanization.py -q
 python -m pytest tests/test_e2e_playwright.py -q
 git log --oneline -5
 ```

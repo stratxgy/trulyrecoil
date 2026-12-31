@@ -158,6 +158,9 @@ def test_full_desktop_ui_flow(browser, server):
         # Wait for the sensitivity form to be loaded from the API.
         expect(page.locator("#sens-optic option")).not_to_have_count(0)
         expect(page.locator("#sens-dpi")).to_have_value("800")
+        page.locator('.tab[data-tab="humanization"]').click()
+        expect(page.locator("#tab-humanization")).to_be_visible()
+        expect(page.locator("#hum-toggle")).to_have_text("OFF")
         page.locator('.tab[data-tab="settings"]').click()
         expect(page.locator("#tab-settings")).to_be_visible()
 
@@ -538,10 +541,10 @@ def test_mobile_responsiveness(browser, server):
                     f"{label} body overflows at {width}px: {metrics}"
                 )
 
-            # All four tabs fit inside the viewport and don't overlap.
+            # All five tabs fit inside the viewport and don't overlap.
             tabs = page.locator(".tab")
-            assert tabs.count() == 4
-            boxes = [tabs.nth(i).bounding_box() for i in range(4)]
+            assert tabs.count() == 5
+            boxes = [tabs.nth(i).bounding_box() for i in range(5)]
             for box in boxes:
                 assert box is not None
                 assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1
@@ -558,6 +561,12 @@ def test_mobile_responsiveness(browser, server):
             page.locator("details.advanced-section summary").click()
             expect(page.locator("#sens-base-fov")).to_be_visible()
             assert_no_horizontal_overflow("sensitivity advanced")
+            page.locator('.tab[data-tab="humanization"]').click()
+            expect(page.locator("#hum-toggle")).to_be_visible()
+            assert_no_horizontal_overflow("humanization")
+            page.locator("#hum-mode-advanced").click()
+            expect(page.locator("#hum-vertical-value")).to_be_visible()
+            assert_no_horizontal_overflow("humanization advanced")
             page.locator('.tab[data-tab="settings"]').click()
             assert_no_horizontal_overflow("settings")
 
@@ -569,6 +578,145 @@ def test_mobile_responsiveness(browser, server):
             assert wait_until(lambda: not server.state.get_sensitivity_profile().enabled)
         finally:
             context.close()
+
+
+def test_humanization_ui_flow(browser, server):
+    context, page, _ = new_page(browser)
+    try:
+        page.goto(server.url, wait_until="load")
+        expect(page.locator("#toggle-btn")).to_have_text("OFF")
+        page.locator('.tab[data-tab="humanization"]').click()
+        expect(page.locator("#tab-humanization")).to_be_visible()
+
+        # Defaults: disabled, simple mode, safe default values.
+        expect(page.locator("#hum-toggle")).to_have_text("OFF")
+        expect(page.locator("#hum-status")).to_contain_text("Humanization is off")
+        expect(page.locator("#hum-simple-panel")).to_be_visible()
+        expect(page.locator("#hum-advanced-panel")).to_be_hidden()
+        expect(page.locator("#hum-movement-value")).to_have_value("8")
+        expect(page.locator("#hum-timing-value")).to_have_value("10")
+        expect(page.locator("#hum-seed")).to_have_value("1337")
+
+        # Master toggle enables Humanization and shows a live summary.
+        page.locator("#hum-toggle").click()
+        expect(page.locator("#hum-toggle")).to_have_text("ON")
+        assert wait_until(lambda: server.state.get_humanization_settings().enabled)
+        expect(page.locator("#hum-status")).to_contain_text("Humanization active")
+
+        # Simple mode: movement slider controls both axes together.
+        fill_and_commit(page, "#hum-movement-value", 12.5)
+        assert wait_until(
+            lambda: (
+                (p := server.state.get_humanization_settings()).vertical_jitter_pct == 12.5
+                and p.horizontal_jitter_pct == 12.5
+            )
+        )
+        fill_and_commit(page, "#hum-timing-value", 15)
+        assert wait_until(
+            lambda: server.state.get_humanization_settings().timing_jitter_pct == 15.0
+        )
+        expect(page.locator("#hum-status")).to_contain_text("±12.5% vertical")
+        expect(page.locator("#hum-status")).to_contain_text("±15%")
+
+        # Invalid/extreme values are rejected client-side until fixed.
+        fill_and_commit(page, "#hum-timing-value", 99)
+        expect(page.locator("#hum-message")).to_contain_text("valid value")
+        assert server.state.get_humanization_settings().timing_jitter_pct == 15.0
+        fill_and_commit(page, "#hum-timing-value", 16)
+        expect(page.locator("#hum-message")).to_have_text("")
+        assert wait_until(
+            lambda: server.state.get_humanization_settings().timing_jitter_pct == 16.0
+        )
+
+        # Advanced mode reveals separate axes and variation interval.
+        page.locator("#hum-mode-advanced").click()
+        expect(page.locator("#hum-advanced-panel")).to_be_visible()
+        expect(page.locator("#hum-simple-panel")).to_be_hidden()
+        expect(page.locator("#hum-vertical-value")).to_have_value("12.5")
+        expect(page.locator("#hum-horizontal-value")).to_have_value("12.5")
+        assert wait_until(
+            lambda: server.state.get_humanization_settings().mode == "advanced"
+        )
+        fill_and_commit(page, "#hum-vertical-value", 20)
+        fill_and_commit(page, "#hum-horizontal-value", 10)
+        fill_and_commit(page, "#hum-interval-value", 250)
+        assert wait_until(
+            lambda: (
+                (p := server.state.get_humanization_settings()).vertical_jitter_pct == 20.0
+                and p.horizontal_jitter_pct == 10.0
+                and p.variation_interval_ms == 250
+            )
+        )
+        expect(page.locator("#hum-status")).to_contain_text("250 ms")
+
+        # Seed is editable and New Seed picks a different reproducible seed.
+        fill_and_commit(page, "#hum-seed", 424242)
+        assert wait_until(lambda: server.state.get_humanization_settings().seed == 424242)
+        page.locator("#hum-new-seed").click()
+        assert wait_until(lambda: server.state.get_humanization_settings().seed != 424242)
+        expect(page.locator("#hum-seed")).not_to_have_value("424242")
+
+        # Reset to Defaults restores defaults and disables Humanization.
+        page.locator("#hum-reset").click()
+        assert wait_until(
+            lambda: (
+                (p := server.state.get_humanization_settings()).enabled is False
+                and p.mode == "simple"
+                and p.vertical_jitter_pct == 8.0
+                and p.horizontal_jitter_pct == 8.0
+                and p.timing_jitter_pct == 10.0
+                and p.variation_interval_ms == 100
+                and p.seed == 1337
+            )
+        )
+        expect(page.locator("#hum-toggle")).to_have_text("OFF")
+        expect(page.locator("#hum-simple-panel")).to_be_visible()
+        expect(page.locator("#hum-advanced-panel")).to_be_hidden()
+        expect(page.locator("#hum-movement-value")).to_have_value("8")
+        expect(page.locator("#hum-seed")).to_have_value("1337")
+        expect(page.locator("#hum-status")).to_contain_text("Humanization is off")
+
+        # Persistence across reload (settings.json).
+        page.locator("#hum-toggle").click()
+        fill_and_commit(page, "#hum-movement-value", 12.5)
+        fill_and_commit(page, "#hum-timing-value", 15)
+        fill_and_commit(page, "#hum-seed", 777)
+        assert wait_until(
+            lambda: (
+                (p := server.state.get_humanization_settings()).enabled is True
+                and p.vertical_jitter_pct == 12.5
+                and p.horizontal_jitter_pct == 12.5
+                and p.timing_jitter_pct == 15.0
+                and p.seed == 777
+            )
+        )
+        settings_path = server.config_dir / "settings.json"
+
+        def humanization_saved():
+            try:
+                data = json.loads(settings_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                return False
+            h = data.get("humanization", {})
+            return (
+                h.get("enabled") is True
+                and h.get("vertical_jitter_pct") == 12.5
+                and h.get("horizontal_jitter_pct") == 12.5
+                and h.get("timing_jitter_pct") == 15.0
+                and h.get("seed") == 777
+            )
+
+        assert wait_until(humanization_saved, timeout=5.0), "humanization settings not saved"
+        page.reload(wait_until="load")
+        page.locator('.tab[data-tab="humanization"]').click()
+        expect(page.locator("#hum-toggle")).to_have_text("ON")
+        expect(page.locator("#hum-simple-panel")).to_be_visible()
+        expect(page.locator("#hum-movement-value")).to_have_value("12.5")
+        expect(page.locator("#hum-timing-value")).to_have_value("15")
+        expect(page.locator("#hum-seed")).to_have_value("777")
+        expect(page.locator("#hum-status")).to_contain_text("Humanization active")
+    finally:
+        context.close()
 
 
 def test_token_auth_in_browser(browser, tmp_path):

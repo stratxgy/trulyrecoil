@@ -64,6 +64,31 @@ document.addEventListener('DOMContentLoaded', function() {
         gunZooms: document.getElementById("sens-gun-zooms"),
     };
 
+    // Humanization elements
+    const humEls = {
+        toggle: document.getElementById("hum-toggle"),
+        modeSimple: document.getElementById("hum-mode-simple"),
+        modeAdvanced: document.getElementById("hum-mode-advanced"),
+        modeHint: document.getElementById("hum-mode-hint"),
+        simplePanel: document.getElementById("hum-simple-panel"),
+        advancedPanel: document.getElementById("hum-advanced-panel"),
+        movementSlider: document.getElementById("hum-movement-slider"),
+        movementValue: document.getElementById("hum-movement-value"),
+        verticalSlider: document.getElementById("hum-vertical-slider"),
+        verticalValue: document.getElementById("hum-vertical-value"),
+        horizontalSlider: document.getElementById("hum-horizontal-slider"),
+        horizontalValue: document.getElementById("hum-horizontal-value"),
+        intervalSlider: document.getElementById("hum-interval-slider"),
+        intervalValue: document.getElementById("hum-interval-value"),
+        timingSlider: document.getElementById("hum-timing-slider"),
+        timingValue: document.getElementById("hum-timing-value"),
+        seed: document.getElementById("hum-seed"),
+        newSeed: document.getElementById("hum-new-seed"),
+        reset: document.getElementById("hum-reset"),
+        status: document.getElementById("hum-status"),
+        message: document.getElementById("hum-message"),
+    };
+
     // Authentication: a token passed in the URL fragment (#token=...) or legacy
     // query (?token=...) is exchanged once for an HttpOnly cookie via POST /auth.
     // All later REST and WebSocket calls authenticate with the cookie, so the
@@ -759,6 +784,336 @@ document.addEventListener('DOMContentLoaded', function() {
         saveSensitivity();
     });
 
+    // ------------------------------------------------------------------
+    // Humanization UI
+    // ------------------------------------------------------------------
+    let humProfile = null;
+    let humMeta = null;
+    let humSimpleEdited = false;
+    let humSaveTimer = null;
+    let humQueue = Promise.resolve();
+    let humEditVersion = 0;
+
+    function updateHumanizationToggle(enabled) {
+        if (!humEls.toggle) return;
+        const on = !!enabled;
+        humEls.toggle.classList.toggle('enabled', on);
+        humEls.toggle.classList.toggle('disabled', !on);
+        humEls.toggle.textContent = on ? 'ON' : 'OFF';
+        humEls.toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    function updateHumanizationPanels(mode) {
+        if (!humEls.simplePanel || !humEls.advancedPanel) return;
+        const advanced = mode === 'advanced';
+        humEls.simplePanel.hidden = advanced;
+        humEls.advancedPanel.hidden = !advanced;
+        humEls.modeSimple.classList.toggle('active', !advanced);
+        humEls.modeAdvanced.classList.toggle('active', advanced);
+        humEls.modeSimple.setAttribute('aria-pressed', (!advanced).toString());
+        humEls.modeAdvanced.setAttribute('aria-pressed', advanced.toString());
+        if (humEls.modeHint) {
+            humEls.modeHint.textContent = advanced
+                ? 'Advanced mode: separate vertical/horizontal movement jitter and the resample interval.'
+                : 'Simple mode: one movement jitter slider sets both axes together.';
+        }
+    }
+
+    function setHumanizationPair(slider, number, value) {
+        number.value = value;
+        slider.value = value;
+    }
+
+    function fillHumanizationForm(profile) {
+        if (!profile || !humEls.toggle) return;
+        humProfile = profile;
+        updateHumanizationToggle(profile.enabled);
+        updateHumanizationPanels(profile.mode);
+        const v = Number(profile.vertical_jitter_pct);
+        const h = Number(profile.horizontal_jitter_pct);
+        const avg = Math.round(((v + h) / 2) * 100) / 100;
+        setHumanizationPair(humEls.movementSlider, humEls.movementValue, avg);
+        setHumanizationPair(humEls.verticalSlider, humEls.verticalValue, profile.vertical_jitter_pct);
+        setHumanizationPair(humEls.horizontalSlider, humEls.horizontalValue, profile.horizontal_jitter_pct);
+        setHumanizationPair(humEls.timingSlider, humEls.timingValue, profile.timing_jitter_pct);
+        setHumanizationPair(humEls.intervalSlider, humEls.intervalValue, profile.variation_interval_ms);
+        humEls.seed.value = profile.seed;
+        renderHumanizationStatus(profile);
+    }
+
+    function collectHumanizationForm() {
+        if (!humProfile) return null;
+        const mode = humProfile.mode === 'advanced' ? 'advanced' : 'simple';
+        const numberFields = mode === 'advanced'
+            ? [humEls.verticalValue, humEls.horizontalValue, humEls.timingValue, humEls.intervalValue]
+            : (humSimpleEdited
+                ? [humEls.movementValue, humEls.timingValue, humEls.intervalValue]
+                : [humEls.verticalValue, humEls.horizontalValue, humEls.timingValue, humEls.intervalValue]);
+        for (const el of numberFields) {
+            if (!el || el.value === '' || !el.checkValidity()) return null;
+        }
+        if (!humEls.seed.value || !humEls.seed.checkValidity()) return null;
+        const seed = Number(humEls.seed.value);
+        const interval = Number(humEls.intervalValue.value);
+        const timing = Number(humEls.timingValue.value);
+        let vertical = Number(humEls.verticalValue.value);
+        let horizontal = Number(humEls.horizontalValue.value);
+        if (mode === 'simple' && humSimpleEdited) {
+            vertical = Number(humEls.movementValue.value);
+            horizontal = vertical;
+        }
+        if (![vertical, horizontal, timing, interval, seed].every(Number.isFinite)) return null;
+        if (!Number.isInteger(seed) || !Number.isInteger(interval)) return null;
+        if (seed < 0 || seed > 2147483647) return null;
+        if (interval < 20 || interval > 1000) return null;
+        for (const pct of [vertical, horizontal, timing]) {
+            if (pct < 0 || pct > 50) return null;
+        }
+        return {
+            enabled: !!humProfile.enabled,
+            mode: mode,
+            vertical_jitter_pct: vertical,
+            horizontal_jitter_pct: horizontal,
+            timing_jitter_pct: timing,
+            variation_interval_ms: interval,
+            seed: seed,
+        };
+    }
+
+    function renderHumanizationStatus(profile) {
+        if (!humEls.status || !profile) return;
+        if (!profile.enabled) {
+            humEls.status.textContent = 'Humanization is off — input uses the exact saved recoil and rapid-fire settings.';
+            humEls.status.className = 'sens-preview sens-result-off';
+            return;
+        }
+        const v = Number(profile.vertical_jitter_pct);
+        const h = Number(profile.horizontal_jitter_pct);
+        const t = Number(profile.timing_jitter_pct);
+        if (!(v > 0 || h > 0 || t > 0)) {
+            humEls.status.textContent = 'Humanization is on, but all variation is 0% — behavior matches disabled. Seed ' + profile.seed + '.';
+            humEls.status.className = 'sens-preview sens-result-warn';
+            return;
+        }
+        humEls.status.textContent = 'Humanization active — movement ±' + formatNumber(v) + '% vertical / ±' +
+            formatNumber(h) + '% horizontal (resample ' + profile.variation_interval_ms +
+            ' ms), rapid-fire timing ±' + formatNumber(t) + '%, seed ' + profile.seed +
+            '. Applies while recoil or rapid fire is active.';
+        humEls.status.className = 'sens-preview sens-result-active';
+    }
+
+    function showHumanizationMessage(text) {
+        if (humEls.message) humEls.message.textContent = text || '';
+    }
+
+    function enqueueHumanization(task) {
+        humQueue = humQueue.then(task, task).catch(err => {
+            showHumanizationMessage(
+                err && err.message ? err.message : 'Could not save humanization settings.'
+            );
+        });
+    }
+
+    function humanizationFetchJson(url, options, fallbackError) {
+        return fetch(apiUrl(url), options).then(async r => {
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(messageFrom(data, fallbackError));
+            return data;
+        });
+    }
+
+    function saveHumanization() {
+        if (!humProfile) return;
+        const payload = collectHumanizationForm();
+        if (!payload) {
+            showHumanizationMessage('Please enter a valid value within the allowed range.');
+            return;
+        }
+        showHumanizationMessage('');
+        const version = humEditVersion;
+        enqueueHumanization(() => humanizationFetchJson('/humanization', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }, 'Could not save humanization settings.').then(data => {
+            if (data.meta) humMeta = data.meta;
+            if (version === humEditVersion) {
+                humProfile = data.profile;
+                renderHumanizationStatus(data.profile);
+            }
+        }));
+    }
+
+    function saveHumanizationNow() {
+        if (humSaveTimer) {
+            clearTimeout(humSaveTimer);
+            humSaveTimer = null;
+        }
+        saveHumanization();
+    }
+
+    function scheduleHumanizationSave() {
+        if (humSaveTimer) clearTimeout(humSaveTimer);
+        humSaveTimer = setTimeout(function() {
+            humSaveTimer = null;
+            saveHumanization();
+        }, 150);
+    }
+
+    function onHumanizationEdit() {
+        if (!humProfile) return;
+        humEditVersion++;
+        const payload = collectHumanizationForm();
+        if (!payload) {
+            showHumanizationMessage('Please enter a valid value within the allowed range.');
+            return;
+        }
+        showHumanizationMessage('');
+        renderHumanizationStatus(payload);
+        scheduleHumanizationSave();
+    }
+
+    function bindHumanizationPair(slider, number, onLocalChange) {
+        slider.addEventListener('input', function() {
+            number.value = slider.value;
+            if (onLocalChange) onLocalChange();
+            onHumanizationEdit();
+        });
+        number.addEventListener('input', function() {
+            const value = parseFloat(number.value);
+            if (number.value !== '' && Number.isFinite(value) && number.checkValidity()) {
+                slider.value = number.value;
+            }
+            if (onLocalChange) onLocalChange();
+            onHumanizationEdit();
+        });
+    }
+
+    function randomHumanizationSeed() {
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+            const values = new Uint32Array(1);
+            window.crypto.getRandomValues(values);
+            return values[0] % 2147483647;
+        }
+        return Math.floor(Math.random() * 2147483647);
+    }
+
+    function switchHumanizationMode(mode) {
+        if (!humProfile || humProfile.mode === mode) return;
+        if (mode === 'advanced') {
+            if (humSimpleEdited) {
+                const v = parseFloat(humEls.movementValue.value);
+                if (Number.isFinite(v)) {
+                    setHumanizationPair(humEls.verticalSlider, humEls.verticalValue, v);
+                    setHumanizationPair(humEls.horizontalSlider, humEls.horizontalValue, v);
+                }
+            }
+        } else {
+            humSimpleEdited = false;
+            const v = parseFloat(humEls.verticalValue.value);
+            const h = parseFloat(humEls.horizontalValue.value);
+            if (Number.isFinite(v) && Number.isFinite(h) &&
+                humEls.verticalValue.checkValidity() && humEls.horizontalValue.checkValidity()) {
+                const avg = Math.round(((v + h) / 2) * 100) / 100;
+                setHumanizationPair(humEls.movementSlider, humEls.movementValue, avg);
+            }
+        }
+        humProfile.mode = mode;
+        humEditVersion++;
+        updateHumanizationPanels(mode);
+        const payload = collectHumanizationForm();
+        if (!payload) {
+            showHumanizationMessage('Please enter a valid value within the allowed range.');
+            return;
+        }
+        showHumanizationMessage('');
+        renderHumanizationStatus(payload);
+        saveHumanizationNow();
+    }
+
+    function resetHumanization() {
+        if (!humProfile) return;
+        if (humSaveTimer) {
+            clearTimeout(humSaveTimer);
+            humSaveTimer = null;
+        }
+        humEditVersion++;
+        const version = humEditVersion;
+        showHumanizationMessage('');
+        enqueueHumanization(() => humanizationFetchJson('/humanization/reset', {
+            method: 'POST'
+        }, 'Could not reset humanization settings.').then(data => {
+            if (data.meta) humMeta = data.meta;
+            if (version === humEditVersion) {
+                humSimpleEdited = false;
+                fillHumanizationForm(data.profile);
+                showHumanizationMessage('');
+            }
+        }));
+    }
+
+    function loadHumanization() {
+        return fetch(apiUrl('/humanization')).then(r => r.json()).then(data => {
+            if (!data || !data.profile) return;
+            humMeta = data.meta || null;
+            humSimpleEdited = false;
+            fillHumanizationForm(data.profile);
+        }).catch(() => {});
+    }
+
+    if (humEls.toggle) {
+        bindHumanizationPair(humEls.movementSlider, humEls.movementValue, () => { humSimpleEdited = true; });
+        bindHumanizationPair(humEls.verticalSlider, humEls.verticalValue);
+        bindHumanizationPair(humEls.horizontalSlider, humEls.horizontalValue);
+        bindHumanizationPair(humEls.timingSlider, humEls.timingValue);
+        bindHumanizationPair(humEls.intervalSlider, humEls.intervalValue);
+
+        humEls.seed.addEventListener('input', onHumanizationEdit);
+
+        humEls.toggle.addEventListener('click', function() {
+            if (!humProfile) return;
+            const next = !humProfile.enabled;
+            humProfile.enabled = next;
+            humEditVersion++;
+            updateHumanizationToggle(next);
+            const payload = collectHumanizationForm();
+            if (!payload) {
+                showHumanizationMessage('Please enter a valid value within the allowed range.');
+                return;
+            }
+            showHumanizationMessage('');
+            renderHumanizationStatus(payload);
+            saveHumanizationNow();
+        });
+
+        humEls.modeSimple.addEventListener('click', function() {
+            switchHumanizationMode('simple');
+        });
+        humEls.modeAdvanced.addEventListener('click', function() {
+            switchHumanizationMode('advanced');
+        });
+
+        humEls.newSeed.addEventListener('click', function() {
+            if (!humProfile) return;
+            let next = randomHumanizationSeed();
+            if (String(next) === humEls.seed.value) {
+                next = (next + 1) % 2147483647;
+            }
+            humEls.seed.value = String(next);
+            humEditVersion++;
+            const payload = collectHumanizationForm();
+            if (!payload) {
+                onHumanizationEdit();
+                return;
+            }
+            showHumanizationMessage('');
+            renderHumanizationStatus(payload);
+            saveHumanizationNow();
+        });
+
+        humEls.reset.addEventListener('click', resetHumanization);
+    }
+
     (async function init() {
         await bootstrapAuth();
         await getStatus();  // load persisted settings before the WS opens and sends state
@@ -766,6 +1121,7 @@ document.addEventListener('DOMContentLoaded', function() {
         fetchConfigs();
         fetchConfigFiles();
         loadSensitivity();
+        loadHumanization();
         setInterval(getStatus, 500);
     })();
 });

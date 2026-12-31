@@ -8,8 +8,8 @@
 </head>
 <body>
     <div class="container">
-        <div class="info-wrap" style="justify-content:center;margin-bottom:32px;">
-            <h1 style="margin-bottom:0;">truly</h1>
+        <div class="info-wrap app-header">
+            <h1>truly</h1>
             <span class="info-icon">i<span class="tooltip">All values are for flash hider + vertical grip</span></span>
         </div>
 
@@ -18,7 +18,7 @@
                 <span>Status</span>
                 <span class="device-badge unknown" id="device-status" title="MAKCU hardware connection">MAKCU: ...</span>
             </div>
-            <button id="toggle-btn">LOADING</button>
+            <button id="toggle-btn" type="button">LOADING</button>
             <div class="toggle-row">
                 <span>Toggle key</span>
                 <select id="toggle-button-select">
@@ -31,10 +31,11 @@
         </div>
 
         <div class="tabs">
-            <button class="tab active" data-tab="recoil">Recoil</button>
-            <button class="tab" data-tab="rapidfire">Rapid Fire</button>
-            <button class="tab" data-tab="sensitivity">Sensitivity</button>
-            <button class="tab" data-tab="settings">Settings</button>
+            <button class="tab active" data-tab="recoil" type="button">Recoil</button>
+            <button class="tab" data-tab="rapidfire" type="button">Rapid Fire</button>
+            <button class="tab" data-tab="sensitivity" type="button">Sensitivity</button>
+            <button class="tab" data-tab="humanization" type="button" title="Humanization">Humanize</button>
+            <button class="tab" data-tab="settings" type="button">Settings</button>
         </div>
 
         <div id="tab-recoil" class="tab-content active">
@@ -64,6 +65,7 @@
             <input type="range" min="0" max="10000" step="1" value="2000" id="duration-slider">
             <div class="slider-hint">How long horizontal lasts (0 = forever)</div>
         </div>
+
         <div class="card">
             <label class="rf-checkbox-label">
                 <input type="checkbox" id="require-rmb"> Only pull when RMB is also held
@@ -75,7 +77,7 @@
         <div id="tab-rapidfire" class="tab-content">
         <div class="card">
             <div class="card-label">Rapid Fire</div>
-            <button class="rf-toggle-btn" id="rf-toggle">OFF</button>
+            <button class="rf-toggle-btn" id="rf-toggle" type="button" aria-pressed="false">OFF</button>
             <div class="toggle-row">
                 <span>Toggle key</span>
                 <select id="rf-toggle-button-select">
@@ -100,13 +102,13 @@
                 <input type="checkbox" id="rf-random-toggle"> Randomize delay
             </label>
             <div class="rf-random-row">
-                <div style="flex:1;">
-                    <div class="card-label" style="margin-top:12px;">Min</div>
+                <div class="rf-random-col">
+                    <div class="card-label mt-12">Min</div>
                     <div class="number-row"><input type="number" class="number-input" id="rf-random-min-value" value="50" min="1" max="5000"><span class="delay-unit">ms</span></div>
                     <input type="range" min="1" max="5000" step="1" value="50" id="rf-random-min-slider">
                 </div>
-                <div style="flex:1;">
-                    <div class="card-label" style="margin-top:12px;">Max</div>
+                <div class="rf-random-col">
+                    <div class="card-label mt-12">Max</div>
                     <div class="number-row"><input type="number" class="number-input" id="rf-random-max-value" value="150" min="1" max="5000"><span class="delay-unit">ms</span></div>
                     <input type="range" min="1" max="5000" step="1" value="150" id="rf-random-max-slider">
                 </div>
@@ -144,7 +146,7 @@
             <button class="btn btn-overwrite" id="sens-dpi-help" type="button">Match baseline feel for my DPI</button>
             <div class="slider-hint" id="sens-dpi-hint">Uses the baseline 4-4 at 800 DPI to suggest your hipfire sensitivity at your DPI. Your ADS values stay as they are.</div>
 
-            <div class="card-label" style="margin-top:16px;">ADS Sensitivity</div>
+            <div class="card-label mt-16">ADS Sensitivity</div>
             <div class="sens-grid">
                 <label class="sens-field">ADS mode
                     <select id="sens-ads-mode" class="sens-input">
@@ -166,7 +168,7 @@
             </div>
             <div class="slider-hint">Copy these from R6: Controls → Sensitivity → ADS Sensitivity. Baseline uses Advanced: 1.0x = 60, 2.5x = 67.</div>
 
-            <div class="card-label" style="margin-top:16px;">Current Optic</div>
+            <div class="card-label mt-16">Current Optic</div>
             <select id="sens-optic" class="sens-input"></select>
             <div class="slider-hint" id="sens-optic-hint">Auto matches the scope the baseline was tuned with for your selected gun preset (ACOG on rifles, Holo otherwise). Pick a specific scope only if you're using a different one.</div>
         </div>
@@ -181,7 +183,7 @@
             <div class="adv-body">
                 <div class="card-label">Baseline (what Truly's values were tuned for)</div>
                 <div class="slider-hint">4-4, 800 DPI, Advanced 1.0x = 60 / 2.5x = 67, default INI multipliers. FOV 90° and aspect 4:3 are assumed — edit them if the baseline changes.</div>
-                <div class="sens-grid" style="margin-top:10px;">
+                <div class="sens-grid mt-10">
                     <label class="sens-field">Baseline DPI
                         <input type="number" class="sens-input" id="sens-base-dpi" min="100" max="32000" step="1" value="800">
                     </label>
@@ -219,7 +221,7 @@
                     </label>
                 </div>
 
-                <div class="card-label" style="margin-top:18px;">Your advanced settings</div>
+                <div class="card-label mt-18">Your advanced settings</div>
                 <div class="sens-grid">
                     <label class="sens-field">Your aspect ratio
                         <select id="sens-user-aspect" class="sens-input sens-aspect-select"></select>
@@ -238,10 +240,10 @@
                 </div>
                 <div class="slider-hint">Only change these if you edited GameSettings.ini. Defaults are 0.02 for both.</div>
 
-                <div class="card-label" style="margin-top:18px;">Other scope ADS sliders (only if you use them)</div>
+                <div class="card-label mt-18">Other scope ADS sliders (only if you use them)</div>
                 <div class="sens-grid" id="sens-other-ads"></div>
 
-                <div class="card-label" style="margin-top:18px;">Baseline scope per gun</div>
+                <div class="card-label mt-18">Baseline scope per gun</div>
                 <div class="slider-hint">Defaults assume ACOG (2.5x) on Attacker guns and Holo (1.0x) on Defender automatic weapons. Override a gun if the baseline used a different scope.</div>
                 <div id="sens-gun-zooms" class="gun-zoom-grid"></div>
 
@@ -254,22 +256,89 @@
         </details>
         </div>
 
+        <div id="tab-humanization" class="tab-content">
+        <div class="card">
+            <div class="card-label">Humanization</div>
+            <button class="rf-toggle-btn" id="hum-toggle" type="button" aria-pressed="false">OFF</button>
+            <div class="slider-hint">Optional human-like variation for recoil movement and rapid-fire timing. Disabled by default and saved with your settings.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Settings Mode</div>
+            <div class="segmented" role="group" aria-label="Humanization settings mode">
+                <button class="seg-btn active" id="hum-mode-simple" type="button" data-mode="simple" aria-pressed="true">Simple</button>
+                <button class="seg-btn" id="hum-mode-advanced" type="button" data-mode="advanced" aria-pressed="false">Advanced</button>
+            </div>
+            <div class="slider-hint" id="hum-mode-hint">Simple mode shows the main variation controls. Advanced adds separate vertical/horizontal movement jitter and the resample interval.</div>
+        </div>
+
+        <div class="card" id="hum-simple-panel">
+            <div class="card-label">Movement Jitter</div>
+            <div class="number-row"><input type="number" class="number-input" id="hum-movement-value" value="8" min="0" max="50" step="any"><span class="delay-unit">%</span></div>
+            <input type="range" min="0" max="50" step="0.5" value="8" id="hum-movement-slider">
+            <div class="slider-hint">Varies pull-down and horizontal movement by ± this percentage. Sets both axes together; switch to Advanced for separate values.</div>
+        </div>
+
+        <div class="card" id="hum-advanced-panel" hidden>
+            <div class="card-label">Movement Jitter (Vertical)</div>
+            <div class="number-row"><input type="number" class="number-input" id="hum-vertical-value" value="8" min="0" max="50" step="any"><span class="delay-unit">%</span></div>
+            <input type="range" min="0" max="50" step="0.5" value="8" id="hum-vertical-slider">
+
+            <div class="card-label mt-16">Movement Jitter (Horizontal)</div>
+            <div class="number-row"><input type="number" class="number-input" id="hum-horizontal-value" value="8" min="0" max="50" step="any"><span class="delay-unit">%</span></div>
+            <input type="range" min="0" max="50" step="0.5" value="8" id="hum-horizontal-slider">
+
+            <div class="card-label mt-16">Variation Interval</div>
+            <div class="number-row"><input type="number" class="number-input" id="hum-interval-value" value="100" min="20" max="1000" step="1"><span class="delay-unit">ms</span></div>
+            <input type="range" min="20" max="1000" step="10" value="100" id="hum-interval-slider">
+            <div class="slider-hint">How often movement jitter is resampled. Higher values mean fewer random draws and steadier variation.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Rapid-Fire Timing Jitter</div>
+            <div class="number-row"><input type="number" class="number-input" id="hum-timing-value" value="10" min="0" max="50" step="any"><span class="delay-unit">%</span></div>
+            <input type="range" min="0" max="50" step="0.5" value="10" id="hum-timing-slider">
+            <div class="slider-hint">Varies each rapid-fire click delay by ± this percentage, applied on top of the fixed delay or Rapid Fire "Randomize delay" range.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Random Seed</div>
+            <div class="save-row">
+                <input type="number" class="sens-input" id="hum-seed" aria-label="Humanization random seed" min="0" max="2147483647" step="1" value="1337">
+                <button class="btn btn-overwrite" id="hum-new-seed" type="button">New Seed</button>
+            </div>
+            <div class="slider-hint">Deterministic: the same seed and settings produce the same variation sequence every run (for reproducible offline tests). Click New Seed for a different sequence.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Reset</div>
+            <button class="btn btn-delete hum-reset-btn" id="hum-reset" type="button">Reset to Defaults</button>
+            <div class="slider-hint">Restores all Humanization defaults and turns Humanization off. Recoil, Rapid Fire, Sensitivity and gun configs are unchanged.</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Status</div>
+            <div class="sens-preview" id="hum-status">Humanization is off — input uses the exact saved recoil and rapid-fire settings.</div>
+            <div class="slider-hint sens-result-warn" id="hum-message" role="status" aria-live="polite"></div>
+        </div>
+        </div>
+
         <div id="tab-settings" class="tab-content">
         <div class="card">
             <div class="card-label">Game Config <span class="current-badge" id="current-config-badge"></span></div>
             <div class="config-file-row">
                 <select id="config-files-dropdown"></select>
             </div>
-            <div class="config-file-row" style="margin-top:8px;">
+            <div class="config-file-row mt-8">
                 <input type="text" id="new-config-name" placeholder="New config name...">
-                <button class="btn btn-save" id="create-config-btn">Create</button>
-                <button class="btn btn-delete" id="delete-config-btn">Delete</button>
+                <button class="btn btn-save" id="create-config-btn" type="button">Create</button>
+                <button class="btn btn-delete" id="delete-config-btn" type="button">Delete</button>
             </div>
         </div>
 
         <div class="card">
             <div class="card-label">Gun Config</div>
-            <input type="text" id="config-search" placeholder="Search guns..." style="width:100%;margin-bottom:8px;">
+            <input type="text" id="config-search" placeholder="Search guns..." class="search-input">
             <select id="configs-dropdown"></select>
         </div>
 
@@ -277,13 +346,13 @@
             <div class="card-label">Save Config</div>
             <div class="save-row">
                 <input type="text" id="gun-name" placeholder="Gun name..." maxlength="50">
-                <button class="btn btn-save" id="save-btn">Save</button>
+                <button class="btn btn-save" id="save-btn" type="button">Save</button>
             </div>
         </div>
 
-        <div class="card" style="text-align:center;display:flex;gap:8px;justify-content:center;">
-            <button class="btn btn-overwrite" id="overwrite-btn">Overwrite Selected</button>
-            <button class="btn btn-delete" id="delete-btn">Delete Selected</button>
+        <div class="card card-row-center">
+            <button class="btn btn-overwrite" id="overwrite-btn" type="button">Overwrite Selected</button>
+            <button class="btn btn-delete" id="delete-btn" type="button">Delete Selected</button>
         </div>
         </div>
     </div>

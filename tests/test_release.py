@@ -30,6 +30,7 @@ def test_release_package_contains_required_files():
         "install.bat",
         "start.bat",
         "network_prompt.ps1",
+        "humanization.py",
         "truly.py",
         "requirements.txt",
         "requirements-dev.txt",

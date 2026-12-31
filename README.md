@@ -2,7 +2,7 @@
 
 **v1.3.0** — Recoil compensation and rapid-fire controller for Windows, controlled from a simple browser UI and powered by a MAKCU hardware mouse emulator.
 
-Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profile management, and automatic conversion of the R6 presets to your own sensitivity, DPI, FOV and scope settings. It can be controlled locally or from a phone/tablet on the same network.
+Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profile management, automatic conversion of the R6 presets to your own sensitivity, DPI, FOV and scope settings, and an optional deterministic Humanization layer for human-like recoil/rapid-fire variation. It can be controlled locally or from a phone/tablet on the same network.
 
 > [!IMPORTANT]
 > **Usage / fair-play notice:** Truly Recoil is an external hardware macro tool. It does not read or modify game memory, but many games and leagues restrict macros or third-party assistance. For example, BLAST R6 rules treat macros as cheating. Check the rules of the game and any league you play in before using it. Use at your own risk; the author is not responsible for account penalties. This project is not affiliated with or endorsed by Ubisoft, Facepunch, or the MAKCU project.
@@ -59,6 +59,7 @@ python truly.py
 - **Recoil tab** – vertical pull-down, horizontal drift, horizontal delay/duration, "Only pull when RMB is also held".
 - **Rapid Fire tab** – independent rapid-fire toggle key (or No key), fixed delay or randomized range.
 - **Sensitivity tab** – Rainbow Six Siege sensitivity/DPI/FOV conversion (see below).
+- **Humanize tab** – optional, deterministic variation for recoil movement and rapid-fire timing (see below).
 - **Settings tab** – create/switch/delete game config files and save/overwrite/delete gun presets.
 - **Status card** – master ON/OFF toggle, master toggle key, and MAKCU connection indicator.
 
@@ -78,6 +79,20 @@ You can use your own settings instead: open the **Sensitivity** tab, enter your 
 - **Advanced section** (expandable) contains editable baseline values, INI multipliers, trim, other scope sliders, and per-gun baseline scope overrides.
 
 **Unverified baseline assumptions (all editable in Advanced):** baseline FOV **90°**, aspect **4:3**, default INI multipliers **0.02 / 0.02**, and per-gun baseline scope defaults (ACOG 2.5x on attacker guns where available, Holo 1.0x on defender automatics). Only **1.0x = 60** and **2.5x = 67** have calibrated baseline ADS values; baseline values for other zoom levels are not invented. If the recoil feels slightly off, check your FOV/ADS mode/Windows pointer settings and use the Trim multiplier for fine tuning.
+
+### Humanization (optional)
+
+The **Humanize** tab adds optional human-like variation to recoil movement and rapid-fire timing. It is **disabled by default**, stored globally in `configs/settings.json`, and does not modify your gun presets or sensitivity profile.
+
+- **Master toggle** turns Humanization on/off. **Simple** mode shows the main controls (movement jitter for both axes, rapid-fire timing jitter, deterministic seed). **Advanced** mode exposes separate vertical/horizontal movement jitter and the resample interval.
+- **Movement jitter** multiplies the scaled recoil pull-down/horizontal values by a bounded random factor around 1.0. A fresh factor is sampled at most once per variation interval (default **100 ms**, allowed **20–1000 ms**), so RNG usage stays negligible.
+- **Rapid-fire timing jitter** varies each rapid-fire delay by a bounded random factor after the existing fixed/random delay is chosen. The existing Rapid Fire **Randomize delay** range remains unchanged and independent; if both are enabled they combine (range selection first, then humanization timing variation).
+- **Deterministic seed** (`0–2147483647`, default `1337`): the same seed and settings produce the exact same variation sequence on every run. **New Seed** picks another value without typing; movement and timing use independent seeded streams, making offline/fake-controller tests reproducible. The sequence restarts when a new seed is enabled/changed.
+- **Bounds and validation:** jitter percentages are limited to **0–50%**, the variation interval to **20–1000 ms**, and the seed to `0–2147483647`. Invalid or extreme values are rejected in the browser, validated again by the API (HTTP 422), and corrupt per-field values in an older/custom `settings.json` fall back to safe defaults.
+- **Reset to Defaults** restores all Humanization defaults and turns Humanization off without touching Recoil, Rapid Fire, Sensitivity or gun configs.
+- **Mouse-only use:** toggle, Simple/Advanced mode buttons, sliders, New Seed and Reset are all clickable/tappable without a keyboard.
+- **Performance:** when disabled, Humanization adds no random draws and no extra threads/dependencies. When enabled, recoil resamples movement factors at most once per interval (2 draws per interval, e.g. 20 draws/second at the 100 ms default) and rapid-fire uses one draw per click.
+- Existing `settings.json` files without a `humanization` object load automatically with Humanization disabled (backward compatible).
 
 ## Local and LAN access
 
@@ -216,7 +231,7 @@ Default output is intentionally concise:
 1. Download and extract the new release to a fresh folder.
 2. Copy your existing `configs` folder into the new folder (or copy the new program files over your old folder, keeping your `configs`). **Back up `configs/` first.**
    - Keep `configs/r6.json`, `configs/rust.json`, any custom config files, and `configs/settings.json`.
-   - Old settings files without new fields (sensitivity conversion, current config file) load automatically with safe defaults; conversion starts disabled.
+   - Old settings files without new fields (sensitivity conversion, current config file, humanization) load automatically with safe defaults; conversion and Humanization start disabled.
    - Old gun presets (including legacy single-number values) are still readable and preserved when saving other guns.
 3. Run `install.bat` in the new folder. If you copied only program files over an old folder, you can delete the old `.venv` first and let `install.bat` recreate it; upgrading over an existing healthy `.venv` also works.
 4. Run `start.bat` and verify your gun presets and settings are present.
@@ -244,6 +259,7 @@ version.py         Application version (single source: 1.3.0)
 app.py             FastAPI factory: REST/WebSocket routes, token/cookie auth, sanitized access logs, static files
 state.py           Settings/AppState (thread-safe), validation, defaults and constants
 sensitivity.py     Pure R6 sensitivity/DPI/FOV conversion math and Pydantic profile models
+humanization.py    Pure deterministic Humanization model, bounds, seeded RNG and delayed timing jitter
 control_loop.py    RecoilCompensator + ControlEngine (recoil and rapid-fire threads)
 config_store.py    Locked, atomic JSON config/settings storage with filename validation
 mouse/makcu.py     MAKCU hardware wrapper (connect, button monitoring, move/click)
@@ -272,6 +288,8 @@ contributors.txt   Contributor attribution
 | GET | `/status` | State snapshot incl. `makcu_connected`, sensitivity scale, `current_gun` |
 | POST | `/toggle`, `/toggle-button` | Master recoil enable / toggle key |
 | GET/PUT | `/sensitivity` | Sensitivity profile for the active config file |
+| GET/PUT | `/humanization` | Global Humanization profile (disabled by default; validated bounds) |
+| POST | `/humanization/reset` | Reset Humanization settings to defaults (off) |
 | GET/POST | `/config-files`, `/config-files/switch` | List/create/switch game config files |
 | DELETE | `/config-files/{filename}` | Delete config file (default `r6.json` protected) |
 | GET/POST | `/configs` | List/save gun presets in the active config file |
@@ -287,8 +305,9 @@ python truly.py
 pytest
 ```
 
-- Unit/API/engine/storage/security tests use a fake MAKCU controller and temporary config directories; no MAKCU hardware is needed.
-- Playwright real-browser E2E tests (`tests/test_e2e_playwright.py`) cover the full desktop UI flow, token auth/cookie bootstrap, and mobile responsiveness (320–390 px). They prefer installed Edge/Chrome; on a machine without them run once: `python -m playwright install chromium`.
+- Unit/API/engine/storage/security tests use a fake MAKCU controller and temporary config directories; no MAKCU hardware is needed. `tests/test_humanization.py` covers validation, deterministic seeded movement/timing sequences, offline fake-controller engine runs, persistence, legacy settings and reset.
+- Playwright real-browser E2E tests (`tests/test_e2e_playwright.py`) cover the full desktop UI flow, Humanization UI/persistence/reset, token auth/cookie bootstrap, and mobile responsiveness (320–390 px). They prefer installed Edge/Chrome; on a machine without them run once: `python -m playwright install chromium`.
+- The frontend uses a single system-safe font stack and shared theme variables with no external font/network dependency; all controls are usable with a mouse/touch.
 - Useful checks:
 
 ```powershell

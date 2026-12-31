@@ -5,10 +5,10 @@ All notable changes to Truly Recoil since **v1.2.2**.
 ## v1.3.0 — 2026-12-30
 
 Release highlights: simplified one-click Windows installation (`install.bat` + single `start.bat`
-launcher), Rainbow Six Siege sensitivity/DPI/FOV conversion, localhost-only networking by
-default with an optional graphical LAN prompt and `--lan` flag, cleaner console output, hardened
-token/cookie auth, and support for Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md`
-for the GitHub release summary.
+launcher), Rainbow Six Siege sensitivity/DPI/FOV conversion, optional deterministic Humanization,
+localhost-only networking by default with an optional graphical LAN prompt and `--lan` flag,
+cleaner console output, hardened token/cookie auth, a consistent dark UI pass, and support for
+Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release summary.
 
 ### Added
 
@@ -25,6 +25,24 @@ for the GitHub release summary.
     for custom `MouseSensitivityMultiplierUnit` / `XFactorAiming`.
   - Conversion is stored per game config file and **off by default**; Rust and other games
     are unaffected.
+- **Optional Humanization** (Humanize tab + `GET/PUT /humanization`, `POST /humanization/reset`):
+  - Global master enable toggle, **disabled by default**; stored in `configs/settings.json` and
+    restored on restart. Existing `settings.json` files without it load with Humanization off.
+  - **Simple** and **Advanced** settings modes. Simple: movement jitter for both axes, rapid-fire
+    timing jitter and seed. Advanced: separate vertical/horizontal jitter, resample interval and
+    timing jitter. Mouse/touch usable without a keyboard.
+  - Bounded validation: jitter 0–50%, variation interval 20–1000 ms, seed 0–2147483647;
+    out-of-range/non-finite values rejected in the UI and API (422); corrupt saved values fall
+    back per field to safe defaults.
+  - Reproducible integer seed (`default 1337`, New Seed button) with independent deterministic
+    movement/timing RNG streams and cached movement factors resampled at most once per interval
+    (default 100 ms) — negligible CPU, no new threads or dependencies, reproducible offline
+    engine tests with the fake controller.
+  - Layers movement variation after sensitivity scaling and timing variation on top of the
+    existing fixed/random rapid-fire delay; existing Rapid Fire "Randomize delay" behavior is
+    preserved unchanged.
+  - **Reset to Defaults** button restores Humanization defaults and disables it without changing
+    recoil, rapid fire, sensitivity or gun configs.
 - **One-click Windows installer and single launcher**:
   - `install.bat` detects `py -3` / `py` / `python` / `python3` (3.10+), creates/manages a local
     `.venv`, bootstraps pip if needed, installs `requirements.txt` with the venv Python,
@@ -56,7 +74,9 @@ for the GitHub release summary.
   only client/method/path/status and a redacting filter masks `token=...` as a safety net.
 - **MAKCU connection indicator** in the Status card (`makcu_connected` in `/status`).
 - **Test suite**: pytest unit/API/engine/storage/security/release tests with a fake controller,
-  plus real-browser Playwright E2E tests (desktop full flow, mobile responsiveness, token auth).
+  plus real-browser Playwright E2E tests (desktop full flow, Humanization UI/persistence/reset,
+  mobile responsiveness across five tabs, token auth). `tests/test_humanization.py` additionally
+  verifies deterministic seeded movement/timing sequences offline.
 - Project docs: `AGENTS.md`, `PROGRESS.md`, this changelog, `RELEASE_NOTES.md`, rewritten README.
 - `.gitignore` entries for caches, `.venv`, and generated `configs/settings.json` /
   `configs/.tmp-*.json`.
@@ -66,15 +86,20 @@ for the GitHub release summary.
 ### Changed
 
 - **Modular architecture**: backend split into `app.py`, `state.py`, `control_loop.py`,
-  `config_store.py`, `sensitivity.py`, `version.py`; frontend moved to `static/index.html`,
-  `static/app.js`, `static/style.css`.
+  `config_store.py`, `sensitivity.py`, `humanization.py`, `version.py`; frontend moved to
+  `static/index.html`, `static/app.js`, `static/style.css`.
+- **UI consistency pass**: shared CSS variables for theme colors/radii/spacing, one system-safe
+  font stack applied to every control (removed the external Google Fonts request), consistent
+  button/input/select/toggle styles, focus-visible outlines, consistent spacing utility classes
+  (removed scattered inline styles), five-tab responsive grid that fits down to 320 px without
+  horizontal overflow, and the new Humanize tab matching the existing dark theme.
 - **Recoil accuracy**: movement is dt-scaled with a fractional accumulator (small values such
   as pull-down 1 now move correctly; loop timing jitter no longer changes recoil rate).
 - **Rapid fire**: runs on its own thread so clicks never stall recoil compensation; scheduling
   now starts from click start so the click's own duration does not stretch the delay.
-- **Settings persistence**: validated per-field, debounced atomic writes, flushed on shutdown;
-  empty toggle-button values (no key) persist across restarts; active game config file persists;
-  invalid/missing fields fall back to defaults.
+- **Settings persistence**: validated per-field (including nested Humanization settings),
+  debounced atomic writes, flushed on shutdown; empty toggle-button values (no key) persist
+  across restarts; active game config file persists; invalid/missing fields fall back to defaults.
 - **Config storage**: filename regex validation, path-traversal protection, case-insensitive
   default-config protection, `settings.json` excluded/reserved, gun save/delete atomic under a
   lock, case-insensitive `.json` extension handling.
@@ -102,7 +127,8 @@ for the GitHub release summary.
 - Rounding drift in recoil movement (small `pull_down` values previously rounded to zero).
 - Wall-clock timing replaced with monotonic clock; tick-rate-dependent recoil.
 - Rapid fire blocking recoil and stale rapid-fire toggle-button edge case.
-- Non-finite numbers (NaN/inf) accepted through WebSocket/API corrupting movement/validation.
+- Non-finite numbers (NaN/inf) accepted through WebSocket/API corrupting movement/validation;
+  validation errors for non-finite JSON payloads now return a proper 422 instead of a 500.
 - Mobile horizontal overflow in Rapid Fire random range, Settings config-file rows, and the
   4-tab bar at 320px widths.
 - Token exposure via `?token=` in request URLs, access logs, browser history and Referer:
