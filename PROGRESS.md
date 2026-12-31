@@ -7,9 +7,10 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
 - Repo: `https://github.com/stratxgy/trulyrecoil` (local remote `origin`)
 - Working branch: `recovery` → `origin/recovery` (tracking set)
 - Upstream `main`: `d43a957` — untouched; do not merge, force-push, or publish a release without instruction
-- Feature/refactor commit (pushed earlier): **`b5cc84705b66f19ff281459d9d1b82c4be6e117f`**
-  — “Refactor app architecture and add R6 sensitivity conversion”
-- The QA pass documented below adds commits on top of `b5cc847`; the exact tip hash is in
+- Feature/refactor commit: **`b5cc84705b66f19ff281459d9d1b82c4be6e117f`**
+- Presets commit: **`8912390`** — “Include updated R6 and Rust gun presets”
+- QA/docs/E2E commit: **`c85afe4`** — “Pre-release QA: browser E2E tests, runtime hardening and docs”
+- Security/portability pass changes are committed on top of `c85afe4`; exact tip hash is in
   `git log --oneline -5` / the final session report.
 - Working config/attribution files resolved in this QA pass:
   - `configs/r6.json` — added `scorpion-evo-3-a1` (pull 48, horizontal 2) and `spsmg9`
@@ -96,6 +97,64 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
   on V4; `km.turbo` is V3-only and unused. No compatibility change required.
 - Resolved the three pre-existing uncommitted files (see above).
 
+### Security & installation portability pass (latest)
+
+- **Token exposure**:
+  - CLI now prints URL with `#token=<url-encoded>` fragment (not sent in HTTP requests,
+    Referer or access logs). Browser reads fragment/legacy query, calls `POST /auth` once with
+    `Authorization: Bearer <token>`, receives an `HttpOnly; SameSite=Strict` cookie
+    (`Secure` when request is HTTPS), then strips the token from the URL via
+    `history.replaceState`. Subsequent REST and WS calls use the cookie only.
+  - Standard `Authorization: Bearer`, legacy `X-Auth-Token`, legacy `?token=` and cookie all
+    accepted by the server (`_extract_supplied_token`); constant-time `secrets.compare_digest`.
+    HTML shell `/`, `/static/` and `/auth` are public; all API/WS routes require token when set.
+  - Uvicorn access log disabled; sanitized middleware logs `truly.access` client/method/path/
+    status only (no query string). `TokenRedactingFilter`/`redact_token` attached to root and
+    uvicorn loggers as safety net. Auth errors return generic `{"detail":"Unauthorized"}`;
+    no token in bodies/other headers. Token only appears intentionally in startup banner,
+    `Set-Cookie` header and browser cookie jar.
+  - Regression tests `tests/test_security.py` and expanded token tests in `test_api.py` and
+    Playwright E2E (`#token` bootstrap, no token in any browser request URL, HttpOnly/Strict
+    cookie, reload works, `/auth` 401/204, legacy query/header/Bearer/cookie, special-char token).
+- **Network security**:
+  - Default `--host` changed from `0.0.0.0` to **`127.0.0.1`** (localhost-only; no public
+    exposure by default). `--host 0.0.0.0` opts into LAN access and prints LAN URL + plain-HTTP
+    warning when token is set.
+  - Added optional `--ssl-certfile` / `--ssl-keyfile` passed to uvicorn for direct HTTPS
+    (must be supplied together). README documents plain-HTTP LAN limitations, built-in TLS,
+    reverse proxy (Caddy/nginx) and VPN/tunnel options. Cookie Secure flag follows request
+    scheme. Added `no-referrer` meta tag (already added in QA pass).
+- **Windows installer portability**:
+  - `install.bat` now captures/display detected Python version when incompatible
+    (`Found: Python 3.9.25 (via python) / That version is too old...`), also tries `python3`.
+    Still supports `py -3`, `py`, `python`; creates/validates local `.venv`; bootstraps pip;
+    installs with venv Python (`--no-input`); verifies imports; pauses on failure.
+  - Tested real Python 3.9.25 rejection (actual standalone interpreter) and full fresh install
+    in path `truly & (test) ! dir` (spaces + `&`, parentheses, `!`) launched from
+    `C:\Windows\Temp` with non-elevated Medium-integrity user token (`net session` failed,
+    Administrators deny-only => no admin rights used).
+  - Missing Python tested only by simulated restricted PATH; no separate physical Windows
+    machine used. All version tests were on same Windows PC using standalone uv-managed
+    Pythons unless noted.
+- **Python compatibility**:
+  - Supported minimum is **Python 3.10** (fastapi>=0.129.0 and uvicorn>=0.40.0 require >=3.10;
+    latest FastAPI/Uvicorn/Starlette require >=3.11, pip resolves compatible versions on 3.10).
+  - Tested on Windows x64: 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11 — fresh `install.bat`,
+    `requirements-dev.txt`, `pip check` clean, full pytest suite passing (including Playwright
+    E2E). All five versions pass **138 tests** on the final code (3.10.22/3.12.16/3.13.18/3.14.11
+    in fresh venvs via `install.bat`; 3.11.9 locally and in a fresh clean copy). 3.13 E2E
+    flakiness led to a real UI sync race fix (see below), re-verified.
+  - Python 3.9.25 actual test: installer exits 1 with detected-version message.
+  - `pyproject.toml` classifiers for 3.10–3.14 + README supported-versions section added.
+- **Real UI sync bug found via repeated Playwright runs on 3.13**:
+  - Initial page load could open WebSocket and `sendAll()` HTML defaults before the first
+    `/status` response, overwriting persisted settings (e.g. `require_rmb`, rapid fire).
+  - Polling `/status` responses in flight during a local edit could overwrite controls
+    (`require_rmb` etc.) with stale values.
+  - Fixed in `static/app.js`: `init()` awaits `bootstrapAuth()` then `await getStatus()`
+    before opening WS; `noteLocalChange()` version + 400 ms suppression ignores stale status
+    responses for synced controls. Repeated desktop E2E runs (8×) passed after fix.
+
 ## Important technical decisions
 
 - **Sensitivity model**: Ubisoft Y5S3+ Advanced ADS formula; `scale = baseline_deg_per_count /
@@ -118,24 +177,27 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
 - **Playwright for E2E** in `requirements-dev.txt` only (runtime deps unchanged). Tests prefer
   installed Edge/Chrome channels; fallback bundled Chromium; skip with message if no browser.
 
-## Test / verification status (this QA pass)
+## Test / verification status (latest security/portability pass)
 
-- `python -m pytest -q` (local env) → **130 passed** (includes 3 Playwright E2E tests;
-  third-party deprecation warnings from uvicorn/websockets only, no failures).
-- `node --check static/app.js` → OK.
-- Clean-environment verification on a fresh copy of the QA working tree (no `.git`, no `.venv`,
-  no `configs/settings.json`, path with spaces, launched from `C:\Windows\Temp`):
-  - `install.bat` with `TRULY_NO_PAUSE=1` → exit 0, fresh `.venv`, runtime deps installed,
-    imports verified.
-  - `requirements-dev.txt` (including `playwright>=1.50`) installed into that fresh `.venv` →
-    exit 0; `pip check` → “No broken requirements found.”
-  - Fresh-venv `pytest -q` → **130 passed** (1 Starlette/httpx deprecation warning; Playwright
-    E2E ran using local Edge/Chromium).
-  - `start.bat --help` from another working directory → exit 0.
-  - Live `start.bat --host 127.0.0.1 --port 8768 --token t0ken` → `/status`, `/sensitivity`,
-    `/`, `/static/app.js` all 200; R6 config loads 37 guns including `scorpion-evo-3-a1` and
-    `spsmg9`; `makcu_connected: true` on this machine.
-- MAKCU live connection was reported connected in clean launches, but **no physical
+- Local Python 3.11.9: `python -m pytest -q` → **138 passed**; `node --check static/app.js` OK
+  (third-party uvicorn/websockets deprecation warnings only).
+- Clean-environment checks: fresh copy/clone with no `.venv`/`settings.json` in path
+  `truly & (test) ! dir` (spaces + `&`, `(`, `)`, `!`), launched from `C:\Windows\Temp` with
+  `TRULY_NO_PAUSE=1` and non-elevated Medium-integrity user token (no admin):
+  - `install.bat` → exit 0 on Python 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11 (fresh `.venv`,
+    deps, import verification); all `requirements-dev.txt` installs exit 0 and `pip check`
+    reports no broken requirements.
+  - Full pytest suite passes on Python 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11 (**138 tests**
+    including real-browser Playwright E2E on the same Windows machine; 1 warning on newer
+    Starlette/httpx deprecation).
+  - Python 3.9.25 actual standalone: `install.bat` exits 1 with
+    “Found: Python 3.9.25 (via python) / That version is too old. Truly needs Python 3.10 or newer.”
+  - `start.bat --help` → exit 0; live `start.bat` smoke → `/status`, `/sensitivity`, `/`,
+    `/static/app.js` 200; R6 config loads 37 guns including `scorpion-evo-3-a1` and `spsmg9`;
+    `makcu_connected: true` on this machine.
+- Previously verified: missing-Python path with restricted PATH (simulated, no real Python-less
+  machine), idempotent installer rerun, no-install `start.bat` instructions.
+- MAKCU live connection reported connected in clean launches, but **no physical
   movement/click or in-game recoil behavior was verified**.
 
 ## Remaining verification / manual tasks
@@ -153,10 +215,16 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
 4. **Installer edge cases**: tested on Windows with Python 3.11.9; not tested on other Python
    versions (3.10/3.12/3.13), systems without `py` launcher, locked-down `PATH`, or non-Windows
    (`.bat` only). Missing-Python path was simulated by restricting `PATH`.
-5. **Auth/LAN**: optional token over plain HTTP (LAN tool, no TLS). Query token is forwarded
-   to the UI; access logs may still show `?token=...` (localhost log). Firewall behavior
-   untested automatically.
-6. **Long-running stability**: engine/persister threads tested via start/stop in tests and E2E;
+5. **Auth/LAN**: optional token over plain HTTP (LAN tool, no TLS by default); token/cookie and
+   all traffic are sniffable on untrusted LANs. HTTPS flags/reverse proxy are implemented/documented
+   but TLS was not integration-tested with certificates. `Set-Cookie` is Secure only when the
+   request scheme is https. Firewall behavior untested automatically. Public exposure should be
+   avoided (localhost default) or protected with HTTPS + token.
+6. **Python version coverage**: 3.10–3.14 verified on this single Windows machine using standalone
+   Python builds; no separate Windows machines, no real missing-Python machine (simulated via
+   restricted PATH), no Python 3.15+, no other OS. Installer was run in a non-elevated
+   Medium-integrity user session (no admin), not under a separate standard-user account.
+7. **Long-running stability**: engine/persister threads tested via start/stop in tests and E2E;
    no multi-hour soak test, no real hardware polling/jitter test.
 7. **Release tasks intentionally not done**: no merge to `main`, no tag/release publication.
 

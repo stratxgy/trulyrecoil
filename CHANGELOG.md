@@ -29,8 +29,13 @@ This release is not tagged/published yet; entries are grouped under “Unrelease
 - **Modular architecture**: backend split into `app.py`, `state.py`, `control_loop.py`,
   `config_store.py`, `sensitivity.py`; frontend moved to `static/index.html`, `static/app.js`,
   `static/style.css`.
-- **Optional token auth & CLI options**: `--host`, `--port`, `--token` (query `token` or
-  `X-Auth-Token`; UI forwards token to REST/WS; static assets public).
+- **Optional token auth & CLI options**: `--host` (default `127.0.0.1`, localhost-only),
+  `--port`, `--token`, and optional `--ssl-certfile` / `--ssl-keyfile` for HTTPS. The CLI prints
+  a `#token=...` fragment URL; the browser exchanges it once via `POST /auth` for an
+  `HttpOnly`, `SameSite=Strict` cookie (Secure on HTTPS). API clients can use standard
+  `Authorization: Bearer <token>` (also `X-Auth-Token`; legacy `?token=` remains supported).
+  Tokens are never written to access/application logs or auth error bodies; access logs contain
+  only client/method/path/status and a redacting filter masks `token=...` as a safety net.
 - **MAKCU connection indicator** in the Status card (`makcu_connected` in `/status`).
 - **Test suite**: pytest unit/API/engine/storage tests with a fake controller, plus real-browser
   Playwright E2E tests (desktop full flow, mobile responsiveness, token auth).
@@ -54,6 +59,15 @@ This release is not tagged/published yet; entries are grouped under “Unrelease
   lock, case-insensitive `.json` extension handling.
 - **UI**: “No key” option for rapid fire toggle key; empty master toggle displayed correctly;
   readable validation errors; responsive layout fixes for small screens (≤420px / ≤340px).
+- **Network defaults**: binds to `127.0.0.1` by default (not exposed to LAN/public); LAN access
+  is opt-in with `--host 0.0.0.0`. Plain-HTTP limitations and HTTPS options (built-in TLS flags
+  or Caddy/nginx reverse proxy) are documented in the README.
+- **UI state sync**: initial page load awaits `/status` before opening the WebSocket so
+  persisted settings are not overwritten by HTML defaults; stale poll responses are ignored
+  briefly after local edits so controls are not reverted while being changed.
+- **Python support**: Python 3.10+ documented in README and package metadata; tested on
+  Windows x64 with Python 3.10.22, 3.11.9, 3.12.16, 3.13.18 and 3.14.11. `install.bat` now
+  reports an old Python (e.g. 3.9) with the detected version and clear upgrade instructions.
 - **MAKCU wrapper**: uses logging, clears stale button states on connect, disconnects a newly
   created controller if monitoring setup fails, logs repeated reconnect failures once.
 - **Rust presets tuned**: assault rifle pull-down 40→50, mp5a4 35→38, HMLMG pull-down 42→50
@@ -69,7 +83,11 @@ This release is not tagged/published yet; entries are grouped under “Unrelease
 - Non-finite numbers (NaN/inf) accepted through WebSocket/API corrupting movement/validation.
 - Mobile horizontal overflow in Rapid Fire random range, Settings config-file rows, and the
   4-tab bar at 320px widths.
-- Token leak via `Referer` on external font request (added `no-referrer` meta tag).
+- Token exposure via `?token=` in request URLs, access logs, browser history and Referer:
+  new fragment→cookie flow, sanitized access logs, `TokenRedactingFilter` safety net, and
+  generic `{"detail": "Unauthorized"}` error responses.
+- Stale `/status` poll responses resetting toggle-key/RF/RMB controls and a page-load race
+  where the initial WebSocket message could overwrite persisted settings.
 - Default config deletion edge cases and `settings.json` appearing as a game config.
 - `install.bat` verification quoting bug for paths with spaces; `!` path safety; pip prompt hang.
 

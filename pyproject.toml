@@ -8,6 +8,15 @@ version = "1.2.2"
 description = "Recoil compensation and rapid fire controller with a FastAPI web UI for MAKCU hardware"
 readme = "README.md"
 requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: Microsoft :: Windows",
+]
 dependencies = [
     "fastapi>=0.129.0",
     "uvicorn[standard]>=0.40.0",

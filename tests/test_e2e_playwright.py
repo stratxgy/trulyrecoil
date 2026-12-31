@@ -236,7 +236,13 @@ def test_full_desktop_ui_flow(browser, server):
         fill_and_commit(page, "#sens-dpi", 1600)
         fill_and_commit(page, "#sens-hip-h", 2)
         fill_and_commit(page, "#sens-hip-v", 2)
-        assert wait_until(lambda: server.state.get_sensitivity_profile().user.dpi == 1600)
+        assert wait_until(
+            lambda: (
+                (p := server.state.get_sensitivity_profile()).user.dpi == 1600
+                and p.user.hip_h == 2
+                and p.user.hip_v == 2
+            )
+        )
         profile = server.state.get_sensitivity_profile()
         assert profile.user.hip_h == 2 and profile.user.hip_v == 2
         expect(page.locator("#sens-result")).to_contain_text("×2.000")
@@ -473,7 +479,11 @@ def test_full_desktop_ui_flow(browser, server):
                 and profile.get("user", {}).get("hip_h") == 6
             )
 
-        assert wait_until(settings_saved, timeout=5.0)
+        assert wait_until(settings_saved, timeout=5.0), (
+            settings_path.read_text(encoding="utf-8")
+            if settings_path.exists()
+            else "settings.json not written"
+        )
         saved = json.loads(settings_path.read_text(encoding="utf-8"))
         assert saved["rapid_fire_toggle_button"] == "M4"
         restored = AppState.from_store(ConfigStore(str(server.config_dir)))
@@ -564,30 +574,51 @@ def test_mobile_responsiveness(browser, server):
 def test_token_auth_in_browser(browser, tmp_path):
     srv = LiveServer(tmp_path, token="s3cret").start()
     context, page, _ = new_page(browser)
+    requests = []
+    page.on("request", lambda req: requests.append(req.url))
     try:
+        # The shell is public; without a token the API returns 401 and the UI says so.
         response = page.goto(srv.url, wait_until="load")
-        assert response.status == 401
-        page.goto(srv.url + "/?token=s3cret", wait_until="load")
+        assert response.status == 200
+        expect(page.locator("#toggle-btn")).to_have_text("TOKEN REQUIRED")
+
+        # Fragment token: not sent in the initial request, exchanged for an HttpOnly cookie,
+        # then stripped from the address bar/history.
+        page.goto(srv.url + "/#token=s3cret", wait_until="load")
         expect(page.locator("#toggle-btn")).to_have_text("OFF")
+        expect(page).to_have_url(srv.url + "/")
         expect(page.locator("#device-status")).to_have_text("MAKCU: connected")
         expect(page.locator("#config-files-dropdown option")).to_have_count(2)
         # CSS loaded.
         assert page.evaluate("() => document.styleSheets.length") >= 1
+        # Tokens never appear in any browser request URL.
+        assert all("s3cret" not in url for url in requests)
+        cookies = {c["name"]: c for c in context.cookies(srv.url)}
+        assert "truly_token" in cookies
+        assert cookies["truly_token"]["httpOnly"] is True
+        assert cookies["truly_token"]["sameSite"] == "Strict"
 
-        # REST calls include the token.
+        # REST calls authenticate via the cookie.
         page.locator("#toggle-button-select").select_option("M4")
         assert wait_until(lambda: srv.state.get_toggle_button() == "M4")
 
-        # WebSocket calls include the token.
+        # WebSocket calls authenticate via the cookie.
         page.locator('.tab[data-tab="recoil"]').click()
         fill_and_commit(page, "#slider-value", 55)
         assert wait_until(lambda: srv.state.get_active_value() == 55.0)
 
-        # Sensitivity API calls include the token.
+        # Sensitivity API calls authenticate via the cookie.
         page.locator('.tab[data-tab="sensitivity"]').click()
         page.locator("#sens-enabled").check()
         assert wait_until(lambda: srv.state.get_sensitivity_profile().enabled)
         expect(page.locator("#sens-result")).to_contain_text("Conversion active")
+
+        # Reload keeps working via the session cookie and never re-adds the token.
+        page.reload(wait_until="load")
+        expect(page.locator("#toggle-btn")).to_have_text("OFF")
+        expect(page.locator("#toggle-button-select")).to_have_value("M4")
+        expect(page).to_have_url(srv.url + "/")
+        assert all("s3cret" not in url for url in requests)
     finally:
         context.close()
         srv.stop()

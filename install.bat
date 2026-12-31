@@ -22,15 +22,21 @@ if not exist "%REQ_FILE%" (
 )
 
 set "PY_CMD="
+set "OLD_PY_DESC="
 call :try_python py -3
 if defined PY_CMD goto :python_found
 call :try_python py
 if defined PY_CMD goto :python_found
 call :try_python python
 if defined PY_CMD goto :python_found
+call :try_python python3
+if defined PY_CMD goto :python_found
 
 echo [ERROR] Python 3.10 or newer was not found on this PC.
 echo.
+if defined OLD_PY_DESC echo Found: %OLD_PY_DESC%
+if defined OLD_PY_DESC echo That version is too old. Truly needs Python 3.10 or newer.
+if defined OLD_PY_DESC echo.
 echo  How to fix this:
 echo   1. Go to https://www.python.org/downloads/windows/ and download Python 3.11 or newer.
 echo   2. Run the installer and tick "Add python.exe to PATH" on the first screen.
@@ -146,7 +152,16 @@ exit /b 1
 
 :try_python
 set "PY_CMD="
-%* -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+%* --version >nul 2>&1
 if errorlevel 1 exit /b 0
-set "PY_CMD=%*"
+%* -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+if not errorlevel 1 (
+    set "PY_CMD=%*"
+    exit /b 0
+)
+if not defined OLD_PY_DESC (
+    for /f "usebackq delims=" %%V in (`%* --version 2^>^&1`) do (
+        if not defined OLD_PY_DESC set "OLD_PY_DESC=%%V (via %*)"
+    )
+)
 exit /b 0

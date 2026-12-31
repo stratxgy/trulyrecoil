@@ -9,7 +9,7 @@ Truly Recoil is a Python **FastAPI** server + single-page vanilla JS frontend th
 Rainbow Six Siege and Rust gun presets and includes per-config R6 sensitivity/DPI/FOV
 conversion into the baseline recoil values.
 
-- Python 3.10+ (tested on 3.11.9, Windows)
+- Python 3.10+ (tested on Windows x64: 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11)
 - Runtime deps: `fastapi>=0.129.0`, `uvicorn[standard]>=0.40.0`, `pydantic>=2.12.5`, `makcu>=2.3.1` (`requirements.txt`)
 - Dev deps: `pytest>=8.0`, `httpx>=0.27`, `playwright>=1.50` (`requirements-dev.txt`)
 - No database, no build step, no JS framework/bundler.
@@ -35,9 +35,24 @@ run.bat            Thin `python truly.py %*` launcher for users with a global in
 
 ### Runtime data flow
 
-- Browser UI talks to REST endpoints and `/ws`. `/ws` updates recoil/rapid-fire parameters and
-  `current_gun`; settings writes are coalesced by `SettingsPersister` (250 ms) and flushed on
-  shutdown. Sensitivity profiles are saved via `PUT /sensitivity` for the **current config file**.
+- CLI defaults to `--host 127.0.0.1` (local-only); `0.0.0.0` is opt-in LAN access.
+  `--token` enables auth; optional `--ssl-certfile/--ssl-keyfile` serve HTTPS directly.
+- Browser UI talks to REST endpoints and `/ws`. Auth flow: URL fragment `#token=...`
+  (or legacy `?token=`/`X-Auth-Token`/`Authorization: Bearer`) is exchanged once by
+  `POST /auth` for an `HttpOnly`, `SameSite=Strict` cookie (`Secure` on HTTPS);
+  the fragment is stripped with `history.replaceState`. Later REST/WS calls use the cookie.
+  `/` (HTML shell), `/static/` and `/auth` are public; all API routes and `/ws` require auth.
+- Access logging: uvicorn access log is disabled; `auth_middleware` logs only client, method,
+  path and status via `truly.access` (never query strings). `TokenRedactingFilter` in `app.py`
+  is attached to root/uvicorn loggers as a safety net; tokens must never be logged or echoed
+  in error bodies. `Set-Cookie`/banner URL are the only intentional token displays.
+- WS updates recoil/rapid-fire parameters and `current_gun`; settings writes are coalesced by
+  `SettingsPersister` (250 ms) and flushed on shutdown. Sensitivity profiles are saved via
+  `PUT /sensitivity` for the **current config file**.
+- Frontend sync: `init()` awaits `bootstrapAuth()` then `await getStatus()` **before**
+  opening `/ws` (so persisted settings are not overwritten by HTML defaults). After any local
+  change (`noteLocalChange()` in `sendAll`, toggle button, master toggle), `getStatus`
+  ignores in-flight stale responses for synced controls (version + 400 ms suppression).
 - `ControlEngine` runs two daemon threads after FastAPI lifespan startup:
   - recoil/button loop (10 ms target, monotonic clock, dt-scaled `RecoilCompensator` accumulator)
   - rapid-fire loop (own thread so blocking `click_lmb()` never stalls recoil)
@@ -127,10 +142,20 @@ node --check static/app.js    # if JS changed
   Edge/Chrome channels and falls back to bundled Chromium; if neither is available it skips.
   For a fresh machine run `python -m playwright install chromium` (or rely on Edge/Chrome).
 - Installer/launcher checks: test a **clean copy/clone** (no `.venv`, no `settings.json`) in a
-  path containing spaces, run from a different working directory with `TRULY_NO_PAUSE=1`
-  (hidden test/CI switch that suppresses `pause`). Verify `install.bat` exit 0, `start.bat --help`
-  exit 0, live `start.bat` HTTP endpoints, `pip check`, and tests in the clean venv.
-- Do not claim physical MAKCU hardware behavior was verified unless it actually was.
+  path containing spaces and special characters (e.g. `truly & (test) ! dir`), run from a
+  different working directory with `TRULY_NO_PAUSE=1` (hidden test/CI switch that suppresses
+  `pause`). Verify `install.bat` exit 0, `start.bat --help` exit 0, live `start.bat` HTTP
+  endpoints, `pip check`, and tests in the clean venv. To force a specific Python without
+  touching system `py.exe`, set `PATH=<python_dir>;C:\Windows\System32` for the child process.
+- Supported Python is 3.10+ (tested 3.10, 3.11, 3.12, 3.13, 3.14 on the same Windows machine
+  using standalone builds; no separate physical Windows machines were used). Older Python
+  (3.9) must be rejected with a message showing the detected version.
+- Security tests (`tests/test_security.py`) cover token redaction in logs, sanitized access
+  logs, generic 401 bodies, CLI localhost default and fragment-token banner. E2E token test
+  asserts no token appears in browser request URLs and that the cookie is HttpOnly/Strict.
+- Do not claim physical MAKCU hardware behavior was verified unless it actually was, and
+  clearly distinguish simulated tests (e.g. missing Python via restricted PATH) from real
+  testing on separate machines.
 
 ## Git workflow
 

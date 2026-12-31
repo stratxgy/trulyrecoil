@@ -64,11 +64,37 @@ document.addEventListener('DOMContentLoaded', function() {
         gunZooms: document.getElementById("sens-gun-zooms"),
     };
 
-    const TOKEN = new URLSearchParams(location.search).get('token') || '';
+    // Authentication: a token passed in the URL fragment (#token=...) or legacy
+    // query (?token=...) is exchanged once for an HttpOnly cookie via POST /auth.
+    // All later REST and WebSocket calls authenticate with the cookie, so the
+    // token never appears in request URLs or access logs.
     function apiUrl(path) {
-        if (!TOKEN) return path;
-        return path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+        return path;
     }
+
+    async function bootstrapAuth() {
+        let token = new URLSearchParams(location.hash.slice(1)).get('token');
+        if (!token) token = new URLSearchParams(location.search).get('token');
+        if (!token) return true;
+        try {
+            const res = await fetch('/auth', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (!res.ok) return false;
+            // Remove the token from the address bar/history after exchanging it.
+            history.replaceState(null, '', location.pathname);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    window.addEventListener('hashchange', function() {
+        if (new URLSearchParams(location.hash.slice(1)).get('token')) {
+            bootstrapAuth().then(ok => { if (ok) location.reload(); });
+        }
+    });
     function messageFrom(data, fallback) {
         if (!data) return fallback;
         if (data.message) return data.message;
@@ -80,14 +106,18 @@ document.addEventListener('DOMContentLoaded', function() {
     let ws;
     function connectWs() {
         const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = proto + '//' + location.host + '/ws' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : '');
-        ws = new WebSocket(wsUrl);
+        ws = new WebSocket(proto + '//' + location.host + '/ws');
         ws.onopen = () => sendAll();
         ws.onclose = () => setTimeout(connectWs, 2000);
     }
-    connectWs();
+
+    function noteLocalChange() {
+        localChangeVersion++;
+        lastLocalChangeAt = Date.now();
+    }
 
     function sendAll() {
+        noteLocalChange();
         if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
                 pull_down: parseFloat(sliderValue.value) || 0,
@@ -105,6 +135,9 @@ document.addEventListener('DOMContentLoaded', function() {
             }));
         }
     }
+
+    let localChangeVersion = 0;
+    let lastLocalChangeAt = 0;
 
     function syncPair(sliderEl, inputEl) {
         sliderEl.oninput = () => { inputEl.value = sliderEl.value; sendAll(); };
@@ -155,12 +188,25 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function getStatus() {
-        fetch(apiUrl('/status')).then(r => r.json()).then(data => {
-            updateToggleButton(data.is_enabled);
+        const requestVersion = localChangeVersion;
+        return fetch(apiUrl('/status')).then(r => {
+            if (r.status === 401) {
+                toggleBtn.textContent = 'TOKEN REQUIRED';
+                toggleBtn.className = 'disabled';
+                return null;
+            }
+            return r.json();
+        }).then(data => {
+            if (!data) return;
+            // Ignore responses that were in flight while a local edit was made, so
+            // stale poll results cannot overwrite controls the user just changed.
+            const canSync = requestVersion === localChangeVersion &&
+                (Date.now() - lastLocalChangeAt > 400);
+            if (canSync) updateToggleButton(data.is_enabled);
             updateDeviceStatus(data.makcu_connected);
-            if (data.toggle_button !== undefined) toggleButtonSelect.value = data.toggle_button;
+            if (canSync && data.toggle_button !== undefined) toggleButtonSelect.value = data.toggle_button;
             if (data.current_config_file) currentConfigBadge.textContent = data.current_config_file.replace('.json', '');
-            if (data.rapid_fire_enabled !== undefined) {
+            if (canSync && data.rapid_fire_enabled !== undefined) {
                 rfToggle.classList.remove('enabled', 'disabled');
                 rfToggle.classList.add(data.rapid_fire_enabled ? 'enabled' : 'disabled');
                 rfToggle.textContent = data.rapid_fire_enabled ? 'ON' : 'OFF';
@@ -179,6 +225,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function changeToggleButton() {
+        noteLocalChange();
         fetch(apiUrl('/toggle-button'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -187,6 +234,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function toggleStatus() {
+        noteLocalChange();
         fetch(apiUrl('/toggle'), { method: 'POST' }).then(r => r.json()).then(data => updateToggleButton(data.is_enabled)).catch(() => {});
     }
 
@@ -711,9 +759,13 @@ document.addEventListener('DOMContentLoaded', function() {
         saveSensitivity();
     });
 
-    getStatus();
-    fetchConfigs();
-    fetchConfigFiles();
-    loadSensitivity();
-    setInterval(getStatus, 500);
+    (async function init() {
+        await bootstrapAuth();
+        await getStatus();  // load persisted settings before the WS opens and sends state
+        connectWs();
+        fetchConfigs();
+        fetchConfigFiles();
+        loadSensitivity();
+        setInterval(getStatus, 500);
+    })();
 });

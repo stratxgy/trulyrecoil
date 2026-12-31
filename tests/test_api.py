@@ -283,7 +283,9 @@ def test_index_and_static_assets(env):
     assert "text/html" in r.headers["content-type"]
     assert "/static/app.js" in r.text
     assert "/static/style.css" in r.text
+    assert 'name="referrer" content="no-referrer"' in r.text
     assert 'id="toggle-btn"' in r.text
+    assert 'id="tab-sensitivity"' in r.text
 
     assert env.client.get("/static/app.js").status_code == 200
     assert env.client.get("/static/style.css").status_code == 200
@@ -298,15 +300,37 @@ def test_token_auth(tmp_path):
     env = Env(tmp_path, token="s3cret")
     c = env.client
 
+    # The HTML shell is public so the browser can bootstrap auth from #token=...
+    assert c.get("/").status_code == 200
+
     assert c.get("/status").status_code == 401
     assert c.get("/status?token=wrong").status_code == 401
     assert c.get("/status?token=s3cret").status_code == 200
     assert c.get("/status", headers={"X-Auth-Token": "s3cret"}).status_code == 200
+    # Standard Bearer auth (scheme is case-insensitive).
+    assert c.get("/status", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+    assert c.get("/status", headers={"Authorization": "bearer s3cret"}).status_code == 200
+    assert c.get("/status", headers={"Authorization": "Basic s3cret"}).status_code == 401
 
-    assert c.get("/").status_code == 401
-    assert c.get("/?token=s3cret").status_code == 200
+    # /auth validates the token and sets an HttpOnly SameSite=Strict cookie.
+    assert c.post("/auth", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    r = c.post("/auth", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 204
+    set_cookie = r.headers["set-cookie"]
+    assert "truly_token=" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "SameSite=strict" in set_cookie
+    assert "s3cret" not in r.text
+    assert c.get("/status").status_code == 200  # via cookie jar
+
     # Static assets are not secret and stay accessible without a token.
     assert c.get("/static/app.js").status_code == 200
+
+    with c.websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps({"pull_down": 78}))
+        assert wait_until(lambda: env.state.get_active_value() == 78.0)
+
+    c.cookies.clear()
 
     with c.websocket_connect("/ws?token=s3cret") as ws:
         ws.send_text(json.dumps({"pull_down": 77}))
@@ -319,6 +343,16 @@ def test_token_auth(tmp_path):
     with pytest.raises(WebSocketDisconnect):
         with c.websocket_connect("/ws?token=wrong") as ws:
             pass
+
+
+def test_token_cookie_roundtrips_special_characters(tmp_path):
+    token = "p@ss w/rd&?=#"
+    env = Env(tmp_path, token=token)
+    c = env.client
+    r = c.post("/auth", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 204
+    assert c.get("/status").status_code == 200
+    assert c.get("/status", headers={"Authorization": f"Bearer {token}"}).status_code == 200
 
 
 # ---------------------------------------------------------------------------

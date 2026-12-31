@@ -4,12 +4,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from urllib.parse import quote, unquote
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -40,8 +42,65 @@ from state import (
 )
 
 logger = logging.getLogger(__name__)
+access_logger = logging.getLogger("truly.access")
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+TOKEN_COOKIE_NAME = "truly_token"
+_TOKEN_QUERY_RE = re.compile(r"(?i)([?&]token=)([^&\s\"']+)")
+
+
+def redact_token(text: str) -> str:
+    """Redact ``token=...`` query values from text before logging."""
+    return _TOKEN_QUERY_RE.sub(r"\1***", text)
+
+
+class TokenRedactingFilter(logging.Filter):
+    """Logging filter that removes ``token=...`` values from any log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_token(record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    redact_token(arg) if isinstance(arg, str) else arg
+                    for arg in record.args
+                )
+            elif isinstance(record.args, dict):
+                record.args = {
+                    key: redact_token(value) if isinstance(value, str) else value
+                    for key, value in record.args.items()
+                }
+        return True
+
+
+def _bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    scheme, _, value = authorization.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    value = value.strip()
+    return value or None
+
+
+def _extract_supplied_token(headers, query_params, cookies) -> str | None:
+    """Extract a token using standard Bearer auth, legacy header/query, or cookie."""
+    supplied = _bearer_token(headers.get("authorization"))
+    if supplied:
+        return supplied
+    supplied = headers.get("x-auth-token")
+    if supplied:
+        return supplied
+    supplied = query_params.get("token")
+    if supplied:
+        return supplied
+    cookie = cookies.get(TOKEN_COOKIE_NAME)
+    if cookie:
+        return unquote(cookie)
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Websocket message handling
@@ -242,13 +301,44 @@ def create_app(
 
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
-        if token and not request.url.path.startswith("/static/"):
-            supplied = request.headers.get("x-auth-token") or request.query_params.get(
-                "token"
+        path = request.url.path
+        # The HTML shell, static assets, and /auth are reachable without a token so
+        # the browser can load and exchange a URL-fragment token for a cookie.
+        if token and path not in ("/", "/auth") and not path.startswith("/static/"):
+            supplied = _extract_supplied_token(
+                request.headers, request.query_params, request.cookies
             )
             if not _token_ok(supplied):
-                return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-        return await call_next(request)
+                response = JSONResponse({"detail": "Unauthorized"}, status_code=401)
+                _log_access(request, response.status_code)
+                return response
+        response = await call_next(request)
+        _log_access(request, response.status_code)
+        return response
+
+    def _log_access(request: Request, status_code: int) -> None:
+        # Log only the path (never the query string) so ?token= cannot leak to logs.
+        client = request.client.host if request.client else "-"
+        access_logger.info("%s %s %s %s", client, request.method, request.url.path, status_code)
+
+    @app.post("/auth", status_code=204)
+    async def authenticate(request: Request):
+        supplied = _extract_supplied_token(
+            request.headers, request.query_params, request.cookies
+        )
+        if token and not _token_ok(supplied):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        response = Response(status_code=204)
+        if token:
+            response.set_cookie(
+                key=TOKEN_COOKIE_NAME,
+                value=quote(token, safe=""),
+                httponly=True,
+                samesite="strict",
+                secure=request.url.scheme == "https",
+                path="/",
+            )
+        return response
 
     # -- helpers -----------------------------------------------------------
     def _resolve_existing(filename: str) -> str:
@@ -262,8 +352,8 @@ def create_app(
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         if token:
-            supplied = websocket.headers.get("x-auth-token") or websocket.query_params.get(
-                "token"
+            supplied = _extract_supplied_token(
+                websocket.headers, websocket.query_params, websocket.cookies
             )
             if not _token_ok(supplied):
                 await websocket.close(code=1008)
