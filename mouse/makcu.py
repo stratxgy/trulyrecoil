@@ -56,10 +56,13 @@ class makcu_controller:
                 makcu_controller.controller = None
 
             if makcu_controller.controller is None:
+                created = None
                 try:
-                    makcu_controller.controller = create_controller(
-                        debug=False, auto_reconnect=True
-                    )
+                    created = create_controller(debug=False, auto_reconnect=True)
+                    makcu_controller.controller = created
+                    with makcu_controller.button_lock:
+                        for name in makcu_controller.button_states:
+                            makcu_controller.button_states[name] = False
 
                     def on_button_event(button: MouseButton, pressed: bool):
                         with makcu_controller.button_lock:
@@ -68,8 +71,8 @@ class makcu_controller:
                                     makcu_controller.button_states[name] = pressed
                                     break
 
-                    makcu_controller.controller.set_button_callback(on_button_event)
-                    makcu_controller.controller.enable_button_monitoring(True)
+                    created.set_button_callback(on_button_event)
+                    created.enable_button_monitoring(True)
                     makcu_controller.is_connected_flag = True
                     makcu_controller._last_connect_error = None
                     logger.info("MAKCU controller connected")
@@ -81,6 +84,14 @@ class makcu_controller:
                         makcu_controller._last_connect_error = message
                     else:
                         logger.debug("MAKCU connection error: %s", e)
+                    if created is not None:
+                        try:
+                            created.disconnect()
+                        except Exception:
+                            pass
+                    with makcu_controller.button_lock:
+                        for name in makcu_controller.button_states:
+                            makcu_controller.button_states[name] = False
                     makcu_controller.is_connected_flag = False
                     makcu_controller.controller = None
                     return None

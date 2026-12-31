@@ -21,8 +21,8 @@ if errorlevel 1 goto :not_installed
 set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
     echo.
-    echo Truly stopped with an error ^(exit code %EXIT_CODE%^).
-    echo If you need help, copy the text shown above.
+    echo Truly stopped ^(exit code %EXIT_CODE%^).
+    echo If this was unexpected, copy the text shown above for support.
     echo.
     if not defined TRULY_NO_PAUSE pause
 )

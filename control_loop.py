@@ -293,6 +293,8 @@ class ControlEngine:
                     state.get_rapid_fire_random_max(),
                     self._rng,
                 )
-                next_click = self._clock() + delay_ms / 1000.0
+                # Schedule from when the click started so the click's own
+                # duration does not stretch the configured delay.
+                next_click = now + delay_ms / 1000.0
             else:
                 self._wait(min(next_click - now, 0.01))

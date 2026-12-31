@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to Truly Recoil since **v1.2.2**.
+This release is not tagged/published yet; entries are grouped under “Unreleased”.
+
+## Unreleased (since v1.2.2)
+
+### Added
+
+- **Rainbow Six Siege sensitivity conversion** (Sensitivity tab + `GET/PUT /sensitivity`):
+  - Converts the baseline gun values to the user's hipfire X/Y sensitivity, DPI, ADS mode
+    (Standard or Advanced per-scope sliders), vertical FOV, aspect ratio and active optic.
+  - Editable baseline settings (FOV 90°, aspect 4:3, ADS 1.0x = 60 / 2.5x = 67, DPI 800, 4-4,
+    default INI multipliers) in a collapsible Advanced section; only calibrated baseline ADS
+    values are used (no invented values for other zooms).
+  - “Match baseline feel for my DPI” helper (keeps cm/360 equal when changing DPI).
+  - Per-gun baseline scope defaults (ACOG 2.5x on attacker guns where available, Holo 1.0x
+    otherwise) with per-gun overrides; Auto or explicit current-optic selection.
+  - Live multiplier readout, converted slider preview, optional trim multiplier, and Support
+    for custom `MouseSensitivityMultiplierUnit` / `XFactorAiming`.
+  - Conversion is stored per game config file and **off by default**; Rust and other games
+    are unaffected.
+- **One-click Windows installer and launcher**: `install.bat` (detects `py -3` / `py` / `python`
+  3.10+, creates/manages local `.venv`, bootstraps pip if needed, installs `requirements.txt`
+  with the venv Python, verifies imports, friendly messages, pauses on failure, safe to re-run,
+  works in paths with spaces and from any working directory) and `start.bat` (runs through the
+  venv Python with helpful instructions if installation is missing). Also `run.bat` for global
+  installs and `pyproject.toml` / `requirements-dev.txt`.
+- **Modular architecture**: backend split into `app.py`, `state.py`, `control_loop.py`,
+  `config_store.py`, `sensitivity.py`; frontend moved to `static/index.html`, `static/app.js`,
+  `static/style.css`.
+- **Optional token auth & CLI options**: `--host`, `--port`, `--token` (query `token` or
+  `X-Auth-Token`; UI forwards token to REST/WS; static assets public).
+- **MAKCU connection indicator** in the Status card (`makcu_connected` in `/status`).
+- **Test suite**: pytest unit/API/engine/storage tests with a fake controller, plus real-browser
+  Playwright E2E tests (desktop full flow, mobile responsiveness, token auth).
+- Project docs: `AGENTS.md`, `PROGRESS.md`, this changelog, expanded README.
+- `.gitignore` entries for caches, `.venv`, and generated `configs/settings.json` /
+  `configs/.tmp-*.json`.
+- New R6 gun presets: `scorpion-evo-3-a1` (pull-down 48, horizontal 2) and `spsmg9`
+  (pull-down 39, horizontal 5).
+
+### Changed
+
+- **Recoil accuracy**: movement is dt-scaled with a fractional accumulator (small values such
+  as pull-down 1 now move correctly; loop timing jitter no longer changes recoil rate).
+- **Rapid fire**: runs on its own thread so clicks never stall recoil compensation; scheduling
+  now starts from click start so the click's own duration doesn't stretch the delay.
+- **Settings persistence**: validated per-field, debounced atomic writes, flushed on shutdown;
+  empty toggle-button values (no key) persist across restarts; active game config file persists;
+  invalid/missing fields fall back to defaults.
+- **Config storage**: filename regex validation, path-traversal protection, case-insensitive
+  default-config protection, `settings.json` excluded/reserved, gun save/delete atomic under a
+  lock, case-insensitive `.json` extension handling.
+- **UI**: “No key” option for rapid fire toggle key; empty master toggle displayed correctly;
+  readable validation errors; responsive layout fixes for small screens (≤420px / ≤340px).
+- **MAKCU wrapper**: uses logging, clears stale button states on connect, disconnects a newly
+  created controller if monitoring setup fails, logs repeated reconnect failures once.
+- **Rust presets tuned**: assault rifle pull-down 40→50, mp5a4 35→38, HMLMG pull-down 42→50
+  and horizontal 13→20.
+- README rewritten with simple non-technical install steps, sensitivity guide, assumptions,
+  troubleshooting and updated API/testing docs; upstream README updates since v1.2.2 included.
+
+### Fixed
+
+- Rounding drift in recoil movement (small `pull_down` values previously rounded to zero).
+- Wall-clock timing replaced with monotonic clock; tick-rate-dependent recoil.
+- Rapid fire blocking recoil and stale rapid-fire toggle-button edge case.
+- Non-finite numbers (NaN/inf) accepted through WebSocket/API corrupting movement/validation.
+- Mobile horizontal overflow in Rapid Fire random range, Settings config-file rows, and the
+  4-tab bar at 320px widths.
+- Token leak via `Referer` on external font request (added `no-referrer` meta tag).
+- Default config deletion edge cases and `settings.json` appearing as a game config.
+- `install.bat` verification quoting bug for paths with spaces; `!` path safety; pip prompt hang.
+
+### Removed
+
+- Dead MAKCU helper code (`set_turbo`, `move_mouse_smoothly`, `click_button`, `press_lmb`,
+  `release_lmb`, `disconnect`, `StartButtonListener`, `TURBO_BUTTON_NUM`) and duplicated button
+  lists in the backend.
+
+### Attribution
+
+- Preserved both existing contributors in `contributors.txt`:
+  `secretlay3r` (code cleanup) and `blainsage` (firewall port instructions).

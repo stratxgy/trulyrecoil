@@ -151,7 +151,9 @@ select:focus, input[type="text"]:focus {
     border-color: #555;
 }
 
-select { cursor: pointer; }
+select, input[type="text"] {
+    min-width: 0;
+}
 
 #toggle-button-select {
     background: #111;
@@ -210,7 +212,7 @@ select { cursor: pointer; }
     gap: 4px;
 }
 
-.number-row .number-input { width: auto; flex: 0 0 auto; }
+.number-row .number-input { width: auto; flex: 0 1 auto; min-width: 0; }
 
 input[type="range"] {
     -webkit-appearance: none;
@@ -349,15 +351,31 @@ input[type="range"]::-moz-range-thumb {
 .card:nth-child(9) { animation: fadeInUp 0.5s ease-out 0.4s both; }
 
 .tabs { display: flex; gap: 0; margin-bottom: 16px; border-radius: 8px; overflow: hidden; border: 1px solid #2a2a2a; }
-.tab { flex: 1; padding: 12px; background: #1a1a1a; border: none; color: #666; font-size: 0.9em; font-weight: 500; font-family: 'Inter', sans-serif; cursor: pointer; transition: all 0.2s ease; }
+.tab { flex: 1; padding: 12px; background: #1a1a1a; border: none; color: #666; font-size: 0.9em; font-weight: 500; font-family: 'Inter', sans-serif; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
 .tab:hover { background: #222; }
 .tab.active { background: #2a2a2a; color: #fff; }
+
+@media (max-width: 420px) {
+    body { padding: 24px 10px; }
+    .card { padding: 16px; }
+    .tab { padding: 10px 3px; font-size: 0.78em; }
+    .sens-grid { gap: 8px; }
+}
+
+@media (max-width: 340px) {
+    .tab { padding: 9px 2px; font-size: 0.72em; }
+    .sens-grid { grid-template-columns: 1fr; }
+    .gun-zoom-grid { grid-template-columns: 1fr; }
+}
 
 .tab-content { display: none; }
 .tab-content.active { display: block; }
 
 .config-file-row { display: flex; gap: 8px; align-items: center; }
-.config-file-row select { flex: 1; }
+.config-file-row select { flex: 1; min-width: 0; }
+.config-file-row input[type="text"] { flex: 1; min-width: 0; }
+.config-file-row .btn { flex-shrink: 0; }
+.save-row input[type="text"] { flex: 1; min-width: 0; }
 .current-badge { 
     background: #2a2a1a; 
     border: 1px solid #4a4a2a; 
@@ -539,4 +557,8 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     gap: 12px;
     margin-top: 8px;
+}
+
+.rf-random-row > div {
+    min-width: 0;
 }

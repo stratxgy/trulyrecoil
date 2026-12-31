@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions
 
 title Truly Recoil - Installer
 
@@ -102,7 +102,7 @@ if errorlevel 1 (
 )
 
 echo Installing required packages. This may take a minute on the first run...
-"%VENV_PY%" -m pip install --disable-pip-version-check -r "%REQ_FILE%"
+"%VENV_PY%" -m pip install --disable-pip-version-check --no-input -r "%REQ_FILE%"
 if errorlevel 1 (
     echo.
     echo [ERROR] Installing the required packages failed.

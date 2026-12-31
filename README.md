@@ -110,12 +110,16 @@ control_loop.py    Recoil engine + rapid-fire loop (hardware-agnostic)
 config_store.py    JSON config/settings storage: filename validation, locking, atomic writes
 mouse/makcu.py     MAKCU hardware wrapper (button-state monitoring, move/click)
 static/            Frontend: index.html, app.js, style.css
-configs/           Game config files + settings.json
-tests/             pytest suite (sensitivity, engine, store, state, API)
+configs/           Game config files (r6.json, rust.json); settings.json is generated at runtime
+tests/             pytest suite (sensitivity, engine, store, state, API, Playwright E2E)
 install.bat        One-click Windows installer (creates .venv, installs requirements)
 start.bat          Windows launcher (uses .venv Python)
+run.bat            Thin launcher for a global Python install
 requirements.txt   Runtime dependencies
-requirements-dev.txt  Test dependencies (pytest, httpx)
+requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
+AGENTS.md          Persistent project instructions for contributors/AI sessions
+PROGRESS.md        Session progress, decisions, assumptions and remaining verification
+CHANGELOG.md       Changes since v1.2.2
 ```
 
 ## API
@@ -147,3 +151,12 @@ pytest
 ```
 
 Tests use a fake hardware controller and temporary config directories; no MAKCU device is needed.
+
+- **Unit / API / engine / storage tests** cover the sensitivity math, recoil compensator,
+  rapid fire, config persistence, REST/WebSocket API and token auth.
+- **Playwright E2E tests** (`tests/test_e2e_playwright.py`) drive a real headless browser
+  (Edge/Chrome if installed, otherwise Playwright's bundled Chromium) through the full UI,
+  mobile widths and token auth. If no browser is available run once:
+  `python -m playwright install chromium`.
+- The Windows installer/launcher scripts can be tested non-interactively by setting
+  `TRULY_NO_PAUSE=1` (suppresses the final “press any key” pause).

@@ -178,7 +178,7 @@ def _clean_ads(value, *, fill_missing: bool) -> dict[str, float]:
 class SensitivityBaseline(BaseModel):
     """Calibrated baseline settings (editable in the UI)."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
     dpi: int = Field(default=800, ge=100, le=32000)
     hip_h: float = Field(default=4.0, ge=1, le=100)
@@ -211,7 +211,7 @@ class SensitivityBaseline(BaseModel):
 class SensitivityUser(BaseModel):
     """The end user's in-game R6 mouse settings. Defaults mirror the baseline."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
     dpi: int = Field(default=800, ge=100, le=32000)
     hip_h: float = Field(default=4.0, ge=1, le=100)
@@ -234,7 +234,7 @@ class SensitivityUser(BaseModel):
 class SensitivityProfile(BaseModel):
     """Per game-config sensitivity conversion settings."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
     enabled: bool = False
     baseline: SensitivityBaseline = Field(default_factory=SensitivityBaseline)

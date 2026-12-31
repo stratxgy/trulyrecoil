@@ -125,6 +125,19 @@ def test_setters_clamp_and_return_values():
     assert state.set_current_config_file("bad/../name.json") is None
 
 
+def test_non_finite_recoil_values_are_rejected():
+    state = AppState()
+    state.set_active_value(50)
+    state.set_horizontal_value(-10)
+    assert state.set_active_value(float("nan")) is None
+    assert state.set_active_value(float("inf")) is None
+    assert state.set_horizontal_value(float("nan")) is None
+    assert state.set_horizontal_value(float("-inf")) is None
+    assert state.set_active_value("not a number") is None
+    assert state.get_active_value() == 50
+    assert state.get_horizontal_value() == -10
+
+
 def test_get_settings_roundtrips_through_settings_model():
     state = AppState()
     state.set_toggle_button("")

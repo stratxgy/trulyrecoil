@@ -118,6 +118,19 @@ def test_gun_zoom_override_must_be_calibrated():
         SensitivityProfile(gun_zooms={"mp5": "bogus"})
 
 
+def test_sensitivity_models_reject_non_finite_values():
+    with pytest.raises(ValidationError):
+        SensitivityUser(hip_h=float("nan"))
+    with pytest.raises(ValidationError):
+        SensitivityUser(fov=float("inf"))
+    with pytest.raises(ValidationError):
+        SensitivityUser(ads={"1.0x": float("inf"), "2.5x": 67})
+    with pytest.raises(ValidationError):
+        SensitivityProfile(trim=float("nan"))
+    with pytest.raises(ValidationError):
+        SensitivityProfile(baseline={"fov": float("nan")})
+
+
 def test_user_ads_validation_and_fill_missing():
     user = SensitivityUser(ads={"1.0x": 40})
     assert user.ads["1.0x"] == 40.0

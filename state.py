@@ -1,6 +1,7 @@
 """Application state, settings validation and shared constants."""
 from __future__ import annotations
 
+import math
 import re
 import threading
 from typing import Literal
@@ -160,9 +161,15 @@ class AppState:
 
     # -- recoil ------------------------------------------------------------
     def set_active_value(self, value):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(number):
+            return None
         with self.lock:
             self.active_pull_down_value = float(
-                clamp(float(value), PULL_DOWN_MIN, PULL_DOWN_MAX)
+                clamp(number, PULL_DOWN_MIN, PULL_DOWN_MAX)
             )
             return self.active_pull_down_value
 
@@ -171,9 +178,15 @@ class AppState:
             return self.active_pull_down_value
 
     def set_horizontal_value(self, value):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(number):
+            return None
         with self.lock:
             self.active_horizontal_value = float(
-                clamp(float(value), HORIZONTAL_MIN, HORIZONTAL_MAX)
+                clamp(number, HORIZONTAL_MIN, HORIZONTAL_MAX)
             )
             return self.active_horizontal_value
 

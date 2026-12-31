@@ -153,6 +153,18 @@ def test_save_gun_and_delete_gun_are_atomic(tmp_path):
     assert store.read_configs("r6.json") == {"m4": {"pull_down": 30.0}}
 
 
+def test_legacy_numeric_gun_values_are_preserved(tmp_path):
+    store = ConfigStore(str(tmp_path))
+    store.write_configs("r6.json", {"legacy": 42, "modern": {"pull_down": 10.0}})
+    store.save_gun("r6.json", "new_gun", {"pull_down": 20.0})
+    data = store.read_configs("r6.json")
+    assert data["legacy"] == 42  # old single-number format is not discarded
+    assert data["modern"] == {"pull_down": 10.0}
+    assert data["new_gun"] == {"pull_down": 20.0}
+    assert store.delete_gun("r6.json", "legacy") is True
+    assert "legacy" not in store.read_configs("r6.json")
+
+
 def test_settings_roundtrip(tmp_path):
     store = ConfigStore(str(tmp_path))
     assert store.load_settings() == {}
