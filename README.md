@@ -16,7 +16,7 @@ The default config has R6 and Rust guns but you can use it for any game.
 [![Truly Demo](https://img.youtube.com/vi/ysIKCjLv5eo/maxresdefault.jpg)](https://www.youtube.com/watch?v=ysIKCjLv5eo)
 
 > [!IMPORTANT]
-> The MAKXD (the new makcu) will have built-in advanced RCS, effectively making this tool obsolete. It is not clear whether it will work on the old Makcu, but either way this will stop being maintained eventually due to that issue. Also, if the recoil is slightly off make sure your windows mouse sensitivity is set to the default.
+> If the recoil is slightly off make sure your windows mouse sensitivity is set to the default.
 
 ## Requirements
 - Python 3.10+
@@ -24,16 +24,18 @@ The default config has R6 and Rust guns but you can use it for any game.
 
 > [!NOTE]
 > By default, the recoil is set to work with the flash hider + vertical grip on ALL guns.
-## Setup
-Download the v2.0.0 release, extract it to a folder such as Desktop or Documents, then double-click `install.bat` (first time only) and `start.bat`.
-Or install manually (terminal)
-```bash
-pip install -r requirements.txt
-```
-If another device can't connect on port 8000, allow it in Windows firewall (powershell)
-```powershell
-New-NetFirewallRule -DisplayName "Open Port 8000" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8000
-```
+## Setup (Windows)
+
+1. Download and install [Python 3.10–3.14](https://www.python.org/downloads/windows/). Make sure to check **Add Python to PATH** when installing.
+2. Download the ZIP from the [latest release](https://github.com/stratxgy/trulyrecoil/releases/latest).
+3. Right-click the ZIP file and select **Extract All**.
+4. Open the extracted folder and double-click `install.bat`.
+5. Once installation is complete, double-click `start.bat`.
+6. Choose **Yes** if you want to access the web UI from another device, or **No** if you're using the same PC.
+7. Open the URL shown in the console using your browser.
+
+**That's it!** You only need to run `install.bat` the first time. After that, just double-click `start.bat` whenever you want to launch Truly.
+
 ## Usage
 Double-click `start.bat`, or run (terminal)
 ```bash
