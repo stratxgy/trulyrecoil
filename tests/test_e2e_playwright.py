@@ -147,6 +147,7 @@ def test_full_desktop_ui_flow(browser, server):
         page.goto(server.url, wait_until="load")
         expect(page.locator("#toggle-btn")).to_have_text("OFF")
         expect(page.locator("#device-status")).to_have_text("MAKCU: connected")
+        expect(page.locator("#app-version")).to_have_text("v2.0.0")
 
         # --- Tabs / navigation -------------------------------------------
         expect(page.locator("#tab-recoil")).to_be_visible()

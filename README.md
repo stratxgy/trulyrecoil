@@ -1,6 +1,6 @@
 # Truly Recoil
 
-**v1.3.0** — Recoil compensation and rapid-fire controller for Windows, controlled from a simple browser UI and powered by a MAKCU hardware mouse emulator.
+**v2.0.0** — Recoil compensation and rapid-fire controller for Windows, controlled from a simple browser UI and powered by a MAKCU hardware mouse emulator.
 
 Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profile management, automatic conversion of the R6 presets to your own sensitivity, DPI, FOV and scope settings, and an optional deterministic Humanization layer for human-like recoil/rapid-fire variation. It can be controlled locally or from a phone/tablet on the same network.
 
@@ -25,7 +25,7 @@ Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profi
 ## Download and install (GitHub release)
 
 1. Open the **Releases** page: <https://github.com/stratxgy/trulyrecoil/releases>
-2. Download the latest **v1.3.0** release ZIP and extract it to a writable folder such as `Desktop` or `Documents` (avoid `Program Files`).
+2. Download the latest **v2.0.0** release ZIP (`TrulyRecoil-v2.0.0.zip`) and extract it to a writable folder such as `Desktop` or `Documents` (avoid `Program Files`).
 3. If Python is not installed (or is older than 3.10):
    - Download Python 3.11 or newer from <https://www.python.org/downloads/windows/>.
    - Run the installer and **tick "Add python.exe to PATH"** on the first screen.
@@ -59,6 +59,12 @@ python truly.py
 - **Humanize tab** – optional, deterministic variation for recoil movement and rapid-fire timing (see below).
 - **Settings tab** – create/switch/delete game config files and save/overwrite/delete gun presets.
 - **Status card** – master ON/OFF toggle, master toggle key, and MAKCU connection indicator.
+
+### Permitted use and offline testing/simulation
+
+- Use automation only where it is permitted (offline/local testing and simulation, practice, or games/leagues whose rules allow hardware macros).
+- Truly Recoil only sends mouse moves/clicks through the MAKCU hardware emulator. It does not read game memory, inject into the game, or include anti-cheat bypass or detection-evasion logic.
+- Automated tests and reproducible Humanization checks run offline against a fake controller (`tests/fakes.py`); no game or physical MAKCU is required for tests.
 
 ### Rainbow Six Siege sensitivity conversion
 
@@ -95,6 +101,8 @@ The **Humanize** tab adds optional human-like variation to recoil movement and r
 
 Truly always binds only to **localhost (`127.0.0.1`)** by default — other devices cannot connect unless you enable LAN access.
 
+When LAN access is enabled (`--lan` or `--host 0.0.0.0`), Truly listens on all IPv4 interfaces so phones/tablets on your active LAN adapter can connect, but **only loopback/private/link-local/shared-address clients are accepted**: requests from global/public IP addresses are rejected (HTTP 403 / WebSocket close) even if a firewall or router forwards them. Use `--host <LAN-IP>` to bind a single adapter instead. Windows Firewall still decides which inbound connections reach the port; Truly never changes firewall rules or opens router ports automatically.
+
 ### Normal launch: graphical network access prompt
 
 When you launch `start.bat` normally (double-click or run it with **no arguments**), a native Windows **Yes/No** dialog appears every time:
@@ -107,7 +115,7 @@ When you launch `start.bat` normally (double-click or run it with **no arguments
 - It is a standard Windows dialog and is fully usable with **only a mouse** (click **Yes** or **No**).
 - **No is the default button** for security (pressing Enter or closing the dialog with **X** counts as No).
 - **Yes** enables LAN access (same as `--lan`) and the startup banner shows all detected Network URL(s). **No** keeps the secure localhost-only default.
-- Truly never displays `0.0.0.0` as a browser address and never changes Windows Firewall or exposes itself to the public internet.
+- Truly never displays `0.0.0.0` as a browser address and never changes Windows Firewall. LAN mode accepts local/private clients only; do not knowingly forward the port or publish it to the public internet without HTTPS and a token.
 
 ### Unattended launches (command-line arguments)
 
@@ -125,18 +133,19 @@ Passing **any command-line argument** skips the graphical dialog, so scripts and
 Choose **Yes** in the dialog or run `start.bat --lan`. Truly detects usable local IPv4 addresses (default-route adapter first, plus other Ethernet/Wi-Fi/VPN/virtual adapters) and prints them alongside the localhost address:
 
 ```
-  Truly Recoil v1.3.0
+  Truly Recoil v2.0.0
   Config: r6.json (37 presets)
   Local:    http://localhost:8000/
   Network:  http://192.168.1.25:8000/
             http://10.8.0.2:8000/
   Note: LAN access uses plain HTTP; add --token on untrusted networks.
+  Note: Only local/private network clients are accepted.
   If another device cannot connect, allow Python/port 8000 through Windows Firewall (see README).
 ```
 
 - The **Local** URL opens on this PC; the **Network** URL(s) are for other devices on the same network. Open the one belonging to your active Ethernet/Wi-Fi adapter (VPN/virtual adapters may also be listed).
 - `0.0.0.0` is only a bind address — it is never displayed as a browser address.
-- Truly never changes Windows Firewall or exposes itself to the public internet. Do not forward the port on your router unless you understand the security implications.
+- Truly never changes Windows Firewall. In LAN mode, non-local/public clients are rejected by the app; VPN/virtual adapters are still listed and reachable by local/private clients on those adapters. Use `--host <LAN-IP>` and Windows Firewall Private-profile rules for stricter single-adapter isolation.
 
 ### Windows Firewall troubleshooting
 
@@ -191,8 +200,8 @@ By default Truly serves plain HTTP. On a LAN, anyone on the same network could s
 
 | Option | Default | Description |
 |---|---|---|
-| `--lan` | off | Enable LAN/phone access without the graphical prompt (same as `--host 0.0.0.0`). |
-| `--host <addr>` | `127.0.0.1` | Bind address. Localhost-only by default. Cannot be combined with `--lan`. |
+| `--lan` | off | Enable LAN/phone access without the graphical prompt (same as `--host 0.0.0.0`); only local/private clients are accepted. |
+| `--host <addr>` | `127.0.0.1` | Bind address. Localhost-only by default. Wildcard binds (`0.0.0.0`/`::`) accept only local/private clients; a specific IP binds only that adapter. Cannot be combined with `--lan`. |
 | `--port <n>` | `8000` | Port to listen on. |
 | `--token <value>` | none | Require a shared token. Prints `#token=...` URLs; browser exchanges it for an HttpOnly cookie. |
 | `--ssl-certfile <pem>` | none | TLS certificate for built-in HTTPS (requires `--ssl-keyfile`). |
@@ -252,7 +261,7 @@ Default output is intentionally concise:
 
 ```
 truly.py           Entry point: CLI (--lan/--host/--port/--token/--ssl-*/--verbose), startup banner, uvicorn
-version.py         Application version (single source: 1.3.0)
+version.py         Application version (single source: 2.0.0)
 app.py             FastAPI factory: REST/WebSocket routes, token/cookie auth, sanitized access logs, static files
 state.py           Settings/AppState (thread-safe), validation, defaults and constants
 sensitivity.py     Pure R6 sensitivity/DPI/FOV conversion math and Pydantic profile models
@@ -271,7 +280,8 @@ requirements-dev.txt  Test/dev dependencies (pytest, httpx, playwright)
 AGENTS.md          Contributor/AI project instructions
 PROGRESS.md        Work log, decisions, assumptions and remaining verification
 CHANGELOG.md       Full changelog
-RELEASE_NOTES.md   Draft GitHub release notes
+RELEASE_NOTES.md   GitHub release notes
+LICENSE.txt        License status (no OSI license declared) and attribution note
 contributors.txt   Contributor attribution
 ```
 
@@ -282,7 +292,7 @@ contributors.txt   Contributor attribution
 | GET | `/` | Web UI shell (public; API protected by token when set) |
 | POST | `/auth` | Validate token and set `truly_token` HttpOnly cookie (204) |
 | WS | `/ws` | Live recoil/rapid-fire/current-gun updates |
-| GET | `/status` | State snapshot incl. `makcu_connected`, sensitivity scale, `current_gun` |
+| GET | `/status` | State snapshot incl. app `version`, `makcu_connected`, sensitivity scale, `current_gun` |
 | POST | `/toggle`, `/toggle-button` | Master recoil enable / toggle key |
 | GET/PUT | `/sensitivity` | Sensitivity profile for the active config file |
 | GET/PUT | `/humanization` | Global Humanization profile (disabled by default; validated bounds) |
@@ -324,6 +334,7 @@ See [`contributors.txt`](contributors.txt):
 
 - **secretlay3r** — cleaning up code
 - **blainsage** — suggesting to add the Windows Firewall port 8000 instructions
+- **Swipez200 (risentrappe)** — code cleanup (pull request #4)
 
 ## Official documentation & references
 
@@ -335,4 +346,4 @@ See [`contributors.txt`](contributors.txt):
 - MAKCU device settings/toolkit: <https://app.makcu.com> (per MAKCU documentation)
 - Python downloads: <https://www.python.org/downloads/windows/>
 
-**License:** No license file is currently included in this repository.
+**License:** No open-source license file or explicit license grant was present in the original repository when v2.0.0 was prepared. No license is invented by this release; see [`LICENSE.txt`](LICENSE.txt) for the factual license status and [`contributors.txt`](contributors.txt) for attribution. Official release archives are distributed by the repository owner through GitHub Releases. Contact the repository owner for permission to reuse or redistribute the source outside the official release.

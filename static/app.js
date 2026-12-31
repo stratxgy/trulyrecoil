@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const rfToggleButtonSelect = document.getElementById("rf-toggle-button-select");
     const requireRmb = document.getElementById("require-rmb");
     const deviceStatus = document.getElementById("device-status");
+    const appVersion = document.getElementById("app-version");
 
     // Sensitivity conversion elements
     const sensEls = {
@@ -229,6 +230,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 (Date.now() - lastLocalChangeAt > 400);
             if (canSync) updateToggleButton(data.is_enabled);
             updateDeviceStatus(data.makcu_connected);
+            if (appVersion && data.version) appVersion.textContent = 'v' + data.version;
             if (canSync && data.toggle_button !== undefined) toggleButtonSelect.value = data.toggle_button;
             if (data.current_config_file) currentConfigBadge.textContent = data.current_config_file.replace('.json', '');
             if (canSync && data.rapid_fire_enabled !== undefined) {

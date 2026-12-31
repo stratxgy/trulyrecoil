@@ -59,6 +59,7 @@ def wait_until(predicate, timeout=2.0):
 
 def test_status_includes_hardware_connection(env):
     data = env.client.get("/status").json()
+    assert data["version"] == "2.0.0"
     assert data["makcu_connected"] is True
     assert data["is_enabled"] is False
     assert data["toggle_button"] == "M5"
@@ -286,6 +287,8 @@ def test_index_and_static_assets(env):
     assert 'name="referrer" content="no-referrer"' in r.text
     assert 'id="toggle-btn"' in r.text
     assert 'id="tab-sensitivity"' in r.text
+    assert 'id="app-version"' in r.text
+    assert "v2.0.0" in r.text
 
     assert env.client.get("/static/app.js").status_code == 200
     assert env.client.get("/static/style.css").status_code == 200

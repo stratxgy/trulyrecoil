@@ -1,18 +1,18 @@
 # PROGRESS.md — Truly Recoil (recovery branch)
 
-_Last updated: 2026-12-30 (Humanization + UI consistency pass)_
+_Last updated: 2026-12-31 (v2.0.0 final release audit)_
 
 ## Branch / commit state
 
 - Repo: `https://github.com/stratxgy/trulyrecoil` (local remote `origin`)
 - Working branch: `recovery` → `origin/recovery` (tracking set)
-- Upstream `main`: `d43a957` — untouched; do not merge, force-push, or publish a release without instruction
+- Upstream `main`: `d43a957` before the v2.0.0 release; final release commit is tagged `v2.0.0` (see `git log` / GitHub Release). Never force-push.
 - Feature/refactor commit: **`b5cc84705b66f19ff281459d9d1b82c4be6e117f`**
 - Presets commit: **`8912390`** — “Include updated R6 and Rust gun presets”
 - QA/docs/E2E commit: **`c85afe4`** — “Pre-release QA: browser E2E tests, runtime hardening and docs”
 - Security/portability pass changes were committed as **`a8fd14d`** —
   “Harden auth, network defaults and Python install portability”
-- v1.3.0 release-preparation changes are committed on top of `a8fd14d`; exact tip hash is in
+- v2.0.0 release-preparation changes are committed on top of `a8fd14d`; exact tip hash is in
   `git log --oneline -5` / the final session report.
 - Humanization + UI consistency pass is committed on top of `64f5dbc` on `recovery` (see
   `git log --oneline -1`); `main` remains untouched at `d43a957` (no merge/release/tag).
@@ -28,7 +28,56 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
 
 ## Completed work
 
-### Humanization feature + UI consistency pass (latest)
+### v2.0.0 final release audit (latest)
+
+- **Version 2.0.0** across `version.py`, `pyproject.toml`, README, CHANGELOG, RELEASE_NOTES,
+  AGENTS, tests and static UI footer (`#app-version`); `/status` now reports `version` and the
+  footer updates from it; `static/index.html` contains the matching static v2.0.0 value.
+- **Network exposure review**: default remains `--host 127.0.0.1` (localhost-only). Wildcard
+  LAN binds (`--lan` or `--host 0.0.0.0`/`::`) now set `restrict_local_clients=True`: HTTP
+  returns 403 and WebSocket closes (1008) for global/public client IPs; loopback, private
+  (RFC1918), link-local, shared (CGNAT), IPv4-mapped private, and non-IP test/local hosts are
+  accepted. Specific `--host <LAN-IP>` binds one adapter without the middleware filter. Banner
+  notes "Only local/private network clients are accepted." Windows Firewall remains required
+  for Private-profile access and is never modified. Tests cover helper + HTTP/WS behavior and
+  CLI flag propagation.
+- **Security/auth/logging review**: token fragment->cookie flow, constant-time compare,
+  sanitized access logs, redacting filter, generic 401/403 bodies, non-finite JSON 422 handler,
+  config filename traversal protection and JSON-safe validation all verified by tests. No
+  credentials/API keys in repo; `configs/settings.json` is runtime personal data (gitignored and
+  excluded from the release ZIP). `mouse/makcu.py` uses only the declared `makcu` dependency.
+- **Licensing verification**: GitHub API `license: null`, no LICENSE file in repository history
+  (original commits authored by `stratxgy`; PR #4 cleanup by `Swipez200`/risentrappe; other
+  contributors `secretlay3r`, `blainsage`). Owner has previously published official release
+  ZIPs (v1.2 through v1.2.2) and explicitly authorized this v2.0.0 release. Added factual
+  `LICENSE.txt` (no OSS license invented) and added Swipez200 (risentrappe) to
+  `contributors.txt`/README attribution. No third-party code is bundled beyond declared Python
+  dependencies installed by pip.
+- **Permitted-use scope**: documentation now states automation is only for permitted use
+  (offline testing/simulation, practice, or games/leagues allowing macros); no game-memory
+  reading, injection, anti-cheat bypass or detection-evasion features were added. Automated
+  tests remain offline with the fake controller.
+- **Packaging corrections**: added missing `humanization` to `pyproject.toml` `py-modules` and
+  to `install.bat` import verification; release test now requires `LICENSE.txt`,
+  `contributors.txt` names, `humanization` metadata/installer check, and v2.0.0 references.
+  Added `<link rel="icon" href="data:,">` to avoid a noisy `/favicon.ico` 404 request.
+- **UI version display**: footer `Truly Recoil v2.0.0` (updated from `/status`), styled with the
+  shared theme; no UI redesign beyond audit fixes.
+- **Final verification (same Windows 11 Pro x64 PC, non-elevated Medium-integrity user):**
+  - Local Python 3.11.9 `python -m pytest -q` → **192 passed** (including 4 Playwright E2E);
+    `node --check static/app.js` OK; `.venv` `pip check` clean.
+  - Fresh-venv final matrix with `requirements-dev.txt` + `pip check` clean, full pytest
+    (including Playwright E2E) on **Python 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11** →
+    each **192 passed** (`3.14.11`/`3.13.18`/`3.12.16`/`3.11.9` 1 warning, `3.10.22` 2 warnings
+    — third-party deprecations only).
+  - Release ZIP `TrulyRecoil-v2.0.0.zip` extracted and tested from a fresh directory with
+    spaces, Unicode and special characters; `install.bat` exit 0, `pip check` clean,
+    `start.bat --help` exit 0, live HTTP smoke `/` `/status` `/static/app.js` `/humanization`
+    OK, version reported v2.0.0; details/hash in final release report and `.sha256` asset.
+  - No physical MAKCU actuation or in-game R6 calibration tested; all hardware behavior uses
+    `tests/fakes.py`.
+
+### Humanization feature + UI consistency pass
 
 - **Existing randomization reviewed first**: the only prior randomization was Rapid Fire's
   `rapid_fire_random_enabled/min/max` (uniform integer delay range via `compute_rapid_fire_delay_ms`
@@ -163,7 +212,7 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
   on V4; `km.turbo` is V3-only and unused. No compatibility change required.
 - Resolved the three pre-existing uncommitted files (see above).
 
-### Security & installation portability pass (latest)
+### Security & installation portability pass
 
 - **Token exposure**:
   - CLI now prints URL with `#token=<url-encoded>` fragment (not sent in HTTP requests,
@@ -243,7 +292,7 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
 - **Playwright for E2E** in `requirements-dev.txt` only (runtime deps unchanged). Tests prefer
   installed Edge/Chrome channels; fallback bundled Chromium; skip with message if no browser.
 
-## v1.3.0 release-preparation pass (latest)
+## v2.0.0 release-preparation pass
 
 - **Simplified installation/launch**: `start.bat` is now the single supported launcher;
   `run.bat` was removed and README/AGENTS/RELEASE_NOTES references updated. `start.bat`
@@ -267,15 +316,15 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
   never `0.0.0.0`), a plain-HTTP note, and a Windows Firewall hint; default banner prints only
   localhost plus `LAN/phone access: start.bat --lan`. Docs include firewall PowerShell rule and
   troubleshooting. No automatic firewall changes or public exposure.
-- **Console/logging cleanup**: `version.py` (`__version__ = "1.3.0"`) + banner shows
+- **Console/logging cleanup**: `version.py` (`__version__ = "2.0.0"`) + banner shows
   name/version/config/preset count/URLs. Uvicorn startup chatter suppressed with
   `log_level="warning"` default (and access log disabled); middleware `truly.access` logs only
   errors by default (suppresses successful requests and `/status` 401 polling, logging other
   4xx/5xx as warnings). `--verbose`/`-v`/`--debug` enables debug logging + per-request access
   logs. MAKCU connect/reconnect warnings already deduplicated by state. `main()` handles
   KeyboardInterrupt cleanly. Tokens never logged (path-only logs + redacting filter preserved).
-- **Release metadata/docs**: version set to **1.3.0** in `version.py` and `pyproject.toml`;
-  `CHANGELOG.md` finalized with `## v1.3.0 — 2026-12-30`; added `RELEASE_NOTES.md` draft;
+- **Release metadata/docs**: version set to **2.0.0** in `version.py` and `pyproject.toml`;
+  `CHANGELOG.md` finalized with `## v2.0.0 — 2026-12-30`; added `RELEASE_NOTES.md` draft;
   README rewritten (overview, fair-play restrictions, platforms/Python matrix, prerequisites,
   release download/install, Launcher/LAN/HTTPS/auth, updating, troubleshooting, developer/
   testing, contributors, official docs links). AGENTS/PROGRESS updated; stale `run.bat`
@@ -296,13 +345,13 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
   - Fresh clean copy Python 3.11.9: `install.bat` exit 0, `requirements-dev.txt` install exit 0,
     `pip check` clean, full suite **146 passed**, `start.bat --help` exit 0; Python 3.9.25 still
     rejected with detected-version message; missing Python simulated via restricted PATH.
-  - Unicode + spaces + special characters path `truly v1.3.0 üñï 测试 & (x) !`:
+  - Unicode + spaces + special characters path `truly v2.0.0 üñï 测试 & (x) !`:
     first run exposed `ensurepip`/pip failing on non-UTF-8 console with Unicode path; fixed by
     setting `PYTHONUTF8=1` in `install.bat`/`start.bat`. Re-tested fresh install exit 0,
     `requirements-dev.txt` + `pip check` clean, full suite **146 passed**, corrupted venv
     (invalid `python.exe`) automatically recreated with `--clear` and installer exit 0,
     `start.bat --help` exit 0.
-  - Live `start.bat --lan --token ...` from special path: banner shows `Truly Recoil v1.3.0`,
+  - Live `start.bat --lan --token ...` from special path: banner shows `Truly Recoil v2.0.0`,
     `Config: r6.json (37 presets)`, localhost URL + two detected Network URLs
     (`192.168.254.22`, `172.29.48.1`), no `0.0.0.0`, plain-HTTP note + Windows Firewall hint;
     auth flow (public root 200, no-token 401, `/auth` 204 cookie, cookie 200, legacy query 200);
@@ -321,7 +370,7 @@ _Last updated: 2026-12-30 (Humanization + UI consistency pass)_
     pip directly for matrix after release-prep changes; `install.bat` itself was additionally
     verified on 3.10–3.14 in the previous security pass and on 3.11/3.9/fake-missing in this pass.
 
-## Test / verification status (latest security/portability pass)
+## Test / verification status (security/portability pass)
 
 - Local Python 3.11.9: `python -m pytest -q` → **138 passed**; `node --check static/app.js` OK
   (third-party uvicorn/websockets deprecation warnings only).

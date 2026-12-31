@@ -666,6 +666,13 @@ input[type="range"]::-moz-range-thumb {
 
 .hum-reset-btn { width: 100%; }
 
+.app-footer {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 0.75em;
+    padding: 10px 0 4px;
+}
+
 @media (max-width: 420px) {
     body { padding: 24px 10px; }
     .card { padding: 16px; }

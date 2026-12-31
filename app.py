@@ -1,6 +1,7 @@
 """FastAPI application: REST/WebSocket API plus static frontend."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import math
@@ -44,6 +45,7 @@ from state import (
     AppState,
     VALID_TOGGLE_BUTTONS,
 )
+from version import __version__
 
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger("truly.access")
@@ -68,6 +70,24 @@ def _sanitize_json_value(value):
     if isinstance(value, (list, tuple)):
         return [_sanitize_json_value(item) for item in value]
     return value
+
+
+def _client_is_local(host: str | None) -> bool:
+    """True for loopback/private/link-local/shared clients (or non-IP test hosts).
+
+    Used when listening on all interfaces for opt-in LAN access so public
+    internet clients cannot reach the UI even if a firewall/router allows them.
+    """
+    if not host:
+        return True
+    try:
+        address = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        # TestClient and some local transports use non-IP host identifiers.
+        return True
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return not address.is_global
 
 
 class TokenRedactingFilter(logging.Filter):
@@ -286,6 +306,7 @@ def create_app(
     token: str | None = None,
     static_dir: str = STATIC_DIR,
     verbose: bool = False,
+    restrict_local_clients: bool = False,
 ) -> FastAPI:
     persister = SettingsPersister(state, store)
 
@@ -314,6 +335,7 @@ def create_app(
     app.state.persister = persister
     app.state.token = token
     app.state.verbose = verbose
+    app.state.restrict_local_clients = restrict_local_clients
 
     def _token_ok(supplied: str | None) -> bool:
         if not token:
@@ -327,6 +349,12 @@ def create_app(
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
         path = request.url.path
+        if restrict_local_clients and not _client_is_local(
+            request.client.host if request.client else None
+        ):
+            response = JSONResponse({"detail": "Forbidden"}, status_code=403)
+            _log_access(request, response.status_code)
+            return response
         # The HTML shell, static assets, and /auth are reachable without a token so
         # the browser can load and exchange a URL-fragment token for a cookie.
         if token and path not in ("/", "/auth") and not path.startswith("/static/"):
@@ -391,6 +419,11 @@ def create_app(
     # -- websocket ---------------------------------------------------------
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
+        if restrict_local_clients and not _client_is_local(
+            websocket.client.host if websocket.client else None
+        ):
+            await websocket.close(code=1008)
+            return
         if token:
             supplied = _extract_supplied_token(
                 websocket.headers, websocket.query_params, websocket.cookies
@@ -419,6 +452,7 @@ def create_app(
     @app.get("/status", response_class=JSONResponse)
     async def get_status():
         status = state.get_status()
+        status["version"] = __version__
         status["makcu_connected"] = bool(controller.is_connected())
         status["sensitivity"] = state.get_sensitivity_info()
         return status

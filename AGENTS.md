@@ -19,7 +19,7 @@ baseline recoil values, and optional deterministic Humanization for movement/tim
 
 ```
 truly.py           Entry point: CLI (--lan/--host/--port/--token/--ssl-*/--verbose), startup banner, uvicorn
-version.py         Application version (single source: 1.3.0)
+version.py         Application version (single source: 2.0.0; /status reports it, UI footer displays it)
 app.py             FastAPI app factory: REST + WebSocket routes, token auth, static files,
                    debounced SettingsPersister, sanitized request logging
 state.py           Settings (Pydantic) + AppState (thread-safe runtime state), ranges/constants
@@ -37,6 +37,8 @@ start.bat          Single supported Windows launcher: no-arg launch shows the na
 network_prompt.ps1 Built-in Windows PowerShell/WinForms Yes/No dialog (default No, close = No)
 requirements.txt   Runtime dependencies
 requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
+LICENSE.txt        Factual license status (no OSS license declared; do not invent one)
+contributors.txt   Contributor attribution
 ```
 
 ### Runtime data flow
@@ -52,8 +54,14 @@ requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
   access. `get_local_ips()` enumerates usable IPv4 addresses (default-route first, then
   hostname-resolved private/public addresses) so the LAN banner shows real reachable URLs and
   never `0.0.0.0`. `--token` enables auth; optional `--ssl-certfile/--ssl-keyfile` serve HTTPS.
-- `version.py` holds `__version__` (`1.3.0`); keep it in sync with `pyproject.toml`,
-  `CHANGELOG.md`, `RELEASE_NOTES.md` (tested by `tests/test_release.py`).
+  Wildcard binds (`0.0.0.0`/`::`) set `restrict_local_clients=True`; `auth_middleware` and `/ws`
+  reject global/public client IPs (403 / close 1008) via `_client_is_local`, allowing loopback,
+  private, link-local and shared addresses. Specific `--host` binds that adapter only.
+- `version.py` holds `__version__` (`2.0.0`); keep it in sync with `pyproject.toml`,
+  `CHANGELOG.md`, `RELEASE_NOTES.md`, README and the static footer in `static/index.html`
+  (tested by `tests/test_release.py`). `/status` includes `version`; the UI updates the footer
+  from it. `pyproject.toml` `py-modules` and `install.bat` import verification must include
+  `humanization`.
 - Browser UI talks to REST endpoints and `/ws`. Auth flow: URL fragment `#token=...`
   (or legacy `?token=`/`X-Auth-Token`/`Authorization: Bearer`) is exchanged once by
   `POST /auth` for an `HttpOnly`, `SameSite=Strict` cookie (`Secure` on HTTPS);
@@ -193,8 +201,14 @@ node --check static/app.js    # if JS changed
   using standalone builds; no separate physical Windows machines were used). Older Python
   (3.9) must be rejected with a message showing the detected version.
 - Security tests (`tests/test_security.py`) cover token redaction in logs, sanitized access
-  logs, generic 401 bodies, CLI localhost default and fragment-token banner. E2E token test
+  logs, generic 401 bodies, CLI localhost default and fragment-token banner, and the
+  local/private-client restriction for wildcard LAN binds (HTTP + WebSocket). E2E token test
   asserts no token appears in browser request URLs and that the cookie is HttpOnly/Strict.
+- Licensing: the original repository has no license file/grant (GitHub API license null);
+  `LICENSE.txt` records that fact without inventing a license; preserve contributor attribution
+  in `contributors.txt` and README. Official release ZIPs are published by the owner.
+- Permitted use: do not add game-memory reading, injection, anti-cheat bypass or
+  detection-evasion features; automation is for permitted use and offline fake-controller tests.
 - Also test `network_prompt.ps1` syntax with PowerShell and `start.bat` no-arg behavior when
   the dialog is automated (Yes adds `--lan`; No/close keeps localhost; default button is No).
 - Humanization tests (`tests/test_humanization.py` + E2E `test_humanization_ui_flow`): defaults
@@ -208,14 +222,19 @@ node --check static/app.js    # if JS changed
 ## Git workflow
 
 - Repo: `stratxgy/trulyrecoil`; working branch is `recovery` tracking `origin/recovery`
-  (`main` is upstream at `d43a957` / origin/main). Do **not** merge into `main`, force-push,
-  create tags/releases, or push unrelated pre-existing changes without instruction.
+  (`main` was upstream at `d43a957` before the v2.0.0 release merge; see `git log`/tags for the
+  released state). Do **not** merge into `main`, force-push, create tags/releases, or push
+  unrelated pre-existing changes without instruction.
 - Keep commits logical and descriptive. Do not commit `.venv/`, `__pycache__/`, `.pytest_cache/`,
   or `configs/settings.json` (all gitignored) or temporary test folders. Run `git status` and
   `git diff --cached` before committing; explicit `git add <paths>` is preferred.
 - Commit identity is configured locally in this repo (same author profile as upstream).
 - After any change, update `PROGRESS.md` (status/remaining verification) and `CHANGELOG.md`
   when user-visible behavior changes.
+- Release ZIPs (e.g. `TrulyRecoil-vX.Y.Z.zip`) must be built from the final tagged commit,
+  exclude `.git`, `.venv`, `configs/settings.json`, caches/logs/tests/AI/dev docs, include
+  `LICENSE.txt`/`contributors.txt`, and be tested from a fresh extraction in a path with spaces
+  and Unicode. Publish the ZIP and SHA-256 checksum together.
 
 ## Useful commands
 

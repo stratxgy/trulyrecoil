@@ -82,8 +82,8 @@ class HumanizationSettings(BaseModel):
     def from_partial(cls, raw) -> "HumanizationSettings":
         """Build settings from a partial/corrupt dict, falling back per field.
 
-        A missing object (e.g. settings written by v1.3.0 before Humanization
-        existed) or a non-dict yields defaults with Humanization disabled.
+        A missing object (e.g. settings written before Humanization existed)
+        or a non-dict yields defaults with Humanization disabled.
         """
         base = cls()
         if not isinstance(raw, dict):

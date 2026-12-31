@@ -2,13 +2,14 @@
 
 All notable changes to Truly Recoil since **v1.2.2**.
 
-## v1.3.0 — 2026-12-30
+## v2.0.0 — 2026-12-31
 
 Release highlights: simplified one-click Windows installation (`install.bat` + single `start.bat`
 launcher), Rainbow Six Siege sensitivity/DPI/FOV conversion, optional deterministic Humanization,
 localhost-only networking by default with an optional graphical LAN prompt and `--lan` flag,
-cleaner console output, hardened token/cookie auth, a consistent dark UI pass, and support for
-Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release summary.
+local/private-client LAN restriction, cleaner console output, hardened token/cookie auth, a
+consistent dark UI pass with visible version display, and support for Python 3.10-3.14 on
+Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release summary.
 
 ### Added
 
@@ -59,8 +60,17 @@ Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
 - **`--lan` switch and LAN address detection**: `--lan` allows phone/tablet access (same as
   `--host 0.0.0.0`) and prints localhost plus all detected usable local IPv4 URLs (default-route
   adapter first, handles multiple Ethernet/Wi-Fi/VPN/virtual adapters). `0.0.0.0` is never
-  shown as a browser address. Startup banner includes `Truly Recoil v1.3.0`, config/preset
+  shown as a browser address. Startup banner includes `Truly Recoil v2.0.0`, config/preset
   count, URLs, plain-HTTP and Windows Firewall hints.
+- **Local-only LAN clients**: when listening on all interfaces (`--lan` or `--host 0.0.0.0`/`::`),
+  HTTP and WebSocket clients from global/public IP addresses are rejected (403 / close 1008);
+  only loopback, private, link-local and shared-address clients are accepted. A specific
+  `--host <LAN-IP>` binds only that adapter. Banner notes the restriction.
+- **Visible app version**: `/status` reports the application version and the UI footer displays
+  it (static value kept in sync with `version.py` by release tests).
+- **License/attribution notice**: added `LICENSE.txt` recording that no open-source license was
+  declared in the original repository (no license invented); expanded `contributors.txt` with
+  Swipez200 (risentrappe) from pull request #4.
 - **Clean console logging**: default output is concise; routine successful requests and
   `/status` polling are suppressed; errors/warnings are shown as warnings; `--verbose` / `-v` /
   `--debug` enables debug logging including every request. Uvicorn startup chatter is quiet by
@@ -76,7 +86,8 @@ Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
 - **Test suite**: pytest unit/API/engine/storage/security/release tests with a fake controller,
   plus real-browser Playwright E2E tests (desktop full flow, Humanization UI/persistence/reset,
   mobile responsiveness across five tabs, token auth). `tests/test_humanization.py` additionally
-  verifies deterministic seeded movement/timing sequences offline.
+  verifies deterministic seeded movement/timing sequences offline. Security tests cover the
+  local/private-client LAN restriction.
 - Project docs: `AGENTS.md`, `PROGRESS.md`, this changelog, `RELEASE_NOTES.md`, rewritten README.
 - `.gitignore` entries for caches, `.venv`, and generated `configs/settings.json` /
   `configs/.tmp-*.json`.
@@ -119,8 +130,11 @@ Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
   created controller if monitoring setup fails, logs repeated reconnect failures once.
 - **Rust presets tuned**: assault rifle pull-down 40 -> 50, mp5a4 35 -> 38, HMLMG pull-down
   42 -> 50 and horizontal 13 -> 20.
-- README rewritten for v1.3.0 with fair-play notice, installation, LAN/firewall, auth/HTTPS,
-  updating, troubleshooting, developer/testing docs, contributor attribution and official links.
+- README rewritten for v2.0.0 with fair-play/permitted-use notice, installation, LAN/firewall,
+  auth/HTTPS, updating, troubleshooting, developer/testing docs, contributor attribution and
+  official links.
+- Packaging: include `humanization` in `pyproject.toml` modules and `install.bat` import
+  verification; release checks cover `LICENSE.txt` and version references.
 
 ### Fixed
 
@@ -130,7 +144,7 @@ Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
 - Non-finite numbers (NaN/inf) accepted through WebSocket/API corrupting movement/validation;
   validation errors for non-finite JSON payloads now return a proper 422 instead of a 500.
 - Mobile horizontal overflow in Rapid Fire random range, Settings config-file rows, and the
-  4-tab bar at 320px widths.
+  tab bar at 320px widths (now five tabs).
 - Token exposure via `?token=` in request URLs, access logs, browser history and Referer:
   new fragment-to-cookie flow, sanitized access logs, `TokenRedactingFilter` safety net, and
   generic `{"detail": "Unauthorized"}` error responses.
@@ -150,5 +164,6 @@ Python 3.10-3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
 
 ### Attribution
 
-- Preserved both existing contributors in `contributors.txt`:
-  `secretlay3r` (code cleanup) and `blainsage` (firewall port instructions).
+- Preserved existing contributors in `contributors.txt`: `secretlay3r` (code cleanup) and
+  `blainsage` (firewall port instructions); added `Swipez200 (risentrappe)` (code cleanup,
+  pull request #4). Original author: `stratxgy`.

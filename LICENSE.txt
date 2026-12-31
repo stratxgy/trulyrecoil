@@ -1,0 +1,14 @@
+Truly Recoil - License status and attribution
+=============================================
+
+No open-source license file or explicit license grant was present in the
+original repository (https://github.com/stratxgy/trulyrecoil) when this
+release was prepared (verified 2026-12-31). No license is invented or
+assumed by this release; copyright in the original source remains with its
+authors. Official release archives are published by the repository owner
+(stratxgy) through the project's GitHub Releases.
+
+For permission to reuse or redistribute the source outside the official
+release archive, contact the repository owner.
+
+Contributors are listed in contributors.txt.

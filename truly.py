@@ -94,6 +94,7 @@ def build_app(
     token: str | None = None,
     static_dir: str = STATIC_DIR,
     verbose: bool = False,
+    restrict_local_clients: bool = False,
 ):
     """Wire up store, state, control engine and FastAPI app."""
     store = ConfigStore(config_dir)
@@ -108,6 +109,7 @@ def build_app(
         token=token,
         static_dir=static_dir,
         verbose=verbose,
+        restrict_local_clients=restrict_local_clients,
     )
     return app
 
@@ -206,6 +208,7 @@ def print_startup_banner(args, app) -> None:
             lines.append("  Network:  no LAN IPv4 address detected")
         if scheme == "http":
             lines.append("  Note: LAN access uses plain HTTP; add --token on untrusted networks.")
+        lines.append("  Note: Only local/private network clients are accepted.")
         lines.append(
             "  If another device cannot connect, allow Python/port "
             f"{args.port} through Windows Firewall (see README)."
@@ -225,7 +228,13 @@ def print_startup_banner(args, app) -> None:
 def main(argv=None) -> None:
     args = parse_args(argv)
     configure_logging(args.verbose)
-    app = build_app(token=args.token, verbose=args.verbose)
+    # Wildcard LAN binds accept only loopback/private/local clients.
+    restrict_local = args.host in ("0.0.0.0", "::")
+    app = build_app(
+        token=args.token,
+        verbose=args.verbose,
+        restrict_local_clients=restrict_local,
+    )
     print_startup_banner(args, app)
 
     try:

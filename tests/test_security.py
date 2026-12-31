@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import truly
-from app import TokenRedactingFilter, create_app, redact_token
+from app import TokenRedactingFilter, _client_is_local, create_app, redact_token
 from config_store import ConfigStore
 from control_loop import ControlEngine
 from state import AppState
@@ -163,6 +163,7 @@ def test_cli_defaults_to_localhost_and_prints_fragment_token(monkeypatch, capsys
     assert "http://192.0.2.10:9000/" in out
     assert "http://10.0.0.5:9000/" in out
     assert "plain HTTP" in out
+    assert "local/private network clients" in out
     assert "Windows Firewall" in out
     # 0.0.0.0 is a bind address, never shown as a browser URL.
     assert "0.0.0.0" not in out
@@ -208,6 +209,78 @@ def test_lan_ip_detection_filters_unusable_addresses():
     ips = truly.get_local_ips()
     assert len(ips) == len(set(ips))
     assert all(truly._usable_lan_ip(ip) for ip in ips)
+
+
+def test_local_client_detection_for_lan_restriction():
+    for host in (
+        "127.0.0.1",
+        "::1",
+        "192.168.1.50",
+        "10.0.0.8",
+        "172.16.5.4",
+        "169.254.10.2",
+        "100.64.1.9",
+        "::ffff:192.168.1.5",
+        "203.0.113.10",  # documentation/reserved range (not globally routed)
+        "testclient",
+        None,
+        "",
+    ):
+        assert _client_is_local(host) is True, host
+    for host in ("8.8.8.8", "1.1.1.1", "2001:4860:4860::8888"):
+        assert _client_is_local(host) is False, host
+
+
+def test_wildcard_lan_bind_accepts_local_clients_only(tmp_path):
+    store = ConfigStore(str(tmp_path / "configs"))
+    store.write_configs("r6.json", {})
+    state = AppState.from_store(store)
+    fake = FakeController()
+    engine = ControlEngine(state, fake)
+    app = create_app(
+        state, store, engine, fake, restrict_local_clients=True, verbose=True
+    )
+
+    public = TestClient(app, client=("8.8.8.8", 50000))
+    assert public.get("/").status_code == 403
+    assert public.get("/static/app.js").status_code == 403
+    assert public.get("/status").status_code == 403
+    assert public.get("/status").json() == {"detail": "Forbidden"}
+    with pytest.raises(Exception):
+        with public.websocket_connect("/ws"):
+            pass
+
+    private = TestClient(app, client=("192.168.1.25", 50000))
+    assert private.get("/").status_code == 200
+    assert private.get("/status").status_code == 200
+    with private.websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps({"pull_down": 41}))
+        deadline = time.monotonic() + 2.0
+        while state.get_active_value() != 41.0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert state.get_active_value() == 41.0
+
+    loopback = TestClient(app, client=("127.0.0.1", 50000))
+    assert loopback.get("/").status_code == 200
+    assert loopback.post("/toggle").status_code == 200
+
+
+def test_cli_restricts_wildcard_bind_to_local_clients(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        truly,
+        "build_app",
+        lambda **kwargs: captured.update(kwargs) or object(),
+    )
+    monkeypatch.setattr(truly, "get_local_ips", lambda: ["192.0.2.10"])
+    monkeypatch.setattr(truly.uvicorn, "run", lambda *a, **kw: None)
+
+    truly.main(["--lan"])
+    assert captured["restrict_local_clients"] is True
+    truly.main(["--host", "127.0.0.1"])
+    assert captured["restrict_local_clients"] is False
+    truly.main(["--host", "0.0.0.0"])
+    assert captured["restrict_local_clients"] is True
 
 
 def _free_port() -> int:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trulyrecoil"
-version = "1.3.0"
+version = "2.0.0"
 description = "Recoil compensation and rapid fire controller with a FastAPI web UI for MAKCU hardware"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,7 +32,7 @@ dev = [
 ]
 
 [tool.setuptools]
-py-modules = ["truly", "app", "state", "sensitivity", "config_store", "control_loop", "version"]
+py-modules = ["truly", "app", "state", "sensitivity", "humanization", "config_store", "control_loop", "version"]
 packages = ["mouse"]
 
 [tool.pytest.ini_options]

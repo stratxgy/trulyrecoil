@@ -128,7 +128,7 @@ if errorlevel 1 (
     echo.
     goto :fail
 )
-"%VENV_PY%" -c "import sys; sys.path.insert(0, sys.argv[1]); import truly, app, state, sensitivity, config_store, control_loop, mouse.makcu" "%SCRIPT_DIR%." >nul 2>&1
+"%VENV_PY%" -c "import sys; sys.path.insert(0, sys.argv[1]); import truly, app, state, sensitivity, humanization, config_store, control_loop, mouse.makcu" "%SCRIPT_DIR%." >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] The Truly application files could not be loaded.
     echo         Make sure the whole Truly folder was extracted and try again.

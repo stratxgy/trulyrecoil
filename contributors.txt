@@ -1,2 +1,3 @@
 secretlay3r - cleaning up code
 blainsage - suggesting to add that port 8000 needs to be allowed in Windows firewall
+Swipez200 (risentrappe) - code cleanup (pull request #4)
