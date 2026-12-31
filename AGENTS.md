@@ -10,16 +10,18 @@ Rainbow Six Siege and Rust gun presets and includes per-config R6 sensitivity/DP
 conversion into the baseline recoil values.
 
 - Python 3.10+ (tested on Windows x64: 3.10.22, 3.11.9, 3.12.16, 3.13.18, 3.14.11)
-- Runtime deps: `fastapi>=0.129.0`, `uvicorn[standard]>=0.40.0`, `pydantic>=2.12.5`, `makcu>=2.3.1` (`requirements.txt`)
-- Dev deps: `pytest>=8.0`, `httpx>=0.27`, `playwright>=1.50` (`requirements-dev.txt`)
+- Runtime deps: `fastapi>=0.129.0,<1.0`, `uvicorn[standard]>=0.40.0,<1.0`, `pydantic>=2.12.5,<3.0`, `makcu>=2.3.1,<3.0` (`requirements.txt`)
+- Dev deps: `pytest>=8.0,<10.0`, `httpx>=0.27,<1.0`, `playwright>=1.50,<2.0` (`requirements-dev.txt`)
+- Major-version upper bounds are declared to keep installs reproducible while allowing compatible minor/patch updates.
 - No database, no build step, no JS framework/bundler.
 
 ## Architecture
 
 ```
-truly.py           Entry point: CLI (--host/--port/--token), wiring, uvicorn.run
+truly.py           Entry point: CLI (--lan/--host/--port/--token/--ssl-*/--verbose), startup banner, uvicorn
+version.py         Application version (single source: 1.3.0)
 app.py             FastAPI app factory: REST + WebSocket routes, token auth, static files,
-                   debounced SettingsPersister
+                   debounced SettingsPersister, sanitized request logging
 state.py           Settings (Pydantic) + AppState (thread-safe runtime state), ranges/constants
 sensitivity.py     Pure R6 sensitivity/DPI/FOV conversion math + Pydantic profile models
 control_loop.py    ControlEngine (recoil loop + rapid-fire loop threads), RecoilCompensator
@@ -29,23 +31,33 @@ static/            index.html, app.js, style.css (frontend; no bundler)
 configs/           r6.json, rust.json (game gun presets). settings.json is runtime state (gitignored)
 tests/             pytest suite including real-browser Playwright E2E
 install.bat        One-click Windows installer: detect Python, create .venv, bootstrap pip, install deps
-start.bat          Windows launcher: runs truly.py through .venv\Scripts\python.exe
-run.bat            Thin `python truly.py %*` launcher for users with a global install
+start.bat          Single supported Windows launcher: runs truly.py through .venv\Scripts\python.exe
+requirements.txt   Runtime dependencies
+requirements-dev.txt  Test dependencies (pytest, httpx, playwright)
 ```
 
 ### Runtime data flow
 
-- CLI defaults to `--host 127.0.0.1` (local-only); `0.0.0.0` is opt-in LAN access.
-  `--token` enables auth; optional `--ssl-certfile/--ssl-keyfile` serve HTTPS directly.
+- CLI defaults to `--host 127.0.0.1` (local-only); `--lan` (or `--host 0.0.0.0`) opts into LAN
+  access. `get_local_ips()` enumerates usable IPv4 addresses (default-route first, then
+  hostname-resolved private/public addresses) so the LAN banner shows real reachable URLs and
+  never `0.0.0.0`. `--token` enables auth; optional `--ssl-certfile/--ssl-keyfile` serve HTTPS.
+- `version.py` holds `__version__` (`1.3.0`); keep it in sync with `pyproject.toml`,
+  `CHANGELOG.md`, `RELEASE_NOTES.md` (tested by `tests/test_release.py`).
 - Browser UI talks to REST endpoints and `/ws`. Auth flow: URL fragment `#token=...`
   (or legacy `?token=`/`X-Auth-Token`/`Authorization: Bearer`) is exchanged once by
   `POST /auth` for an `HttpOnly`, `SameSite=Strict` cookie (`Secure` on HTTPS);
   the fragment is stripped with `history.replaceState`. Later REST/WS calls use the cookie.
   `/` (HTML shell), `/static/` and `/auth` are public; all API routes and `/ws` require auth.
 - Access logging: uvicorn access log is disabled; `auth_middleware` logs only client, method,
-  path and status via `truly.access` (never query strings). `TokenRedactingFilter` in `app.py`
-  is attached to root/uvicorn loggers as a safety net; tokens must never be logged or echoed
-  in error bodies. `Set-Cookie`/banner URL are the only intentional token displays.
+  path and status via `truly.access`, and **only errors by default** (successful requests and
+  `/status` 401 polling are suppressed). `--verbose/-v/--debug` enables debug logging and logs
+  every request. `TokenRedactingFilter` in `app.py` is attached to root/uvicorn loggers as a
+  safety net; tokens must never be logged or echoed in error bodies. `Set-Cookie`/banner URL
+  are the only intentional token displays.
+- Startup banner (`print_startup_banner` in `truly.py`) is concise: version, active config and
+  preset count, localhost URL, and either the `start.bat --lan` hint (default) or all detected
+  Network URLs + plain-HTTP/firewall notes when LAN mode is active.
 - WS updates recoil/rapid-fire parameters and `current_gun`; settings writes are coalesced by
   `SettingsPersister` (250 ms) and flushed on shutdown. Sensitivity profiles are saved via
   `PUT /sensitivity` for the **current config file**.

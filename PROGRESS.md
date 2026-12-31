@@ -10,7 +10,9 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
 - Feature/refactor commit: **`b5cc84705b66f19ff281459d9d1b82c4be6e117f`**
 - Presets commit: **`8912390`** — “Include updated R6 and Rust gun presets”
 - QA/docs/E2E commit: **`c85afe4`** — “Pre-release QA: browser E2E tests, runtime hardening and docs”
-- Security/portability pass changes are committed on top of `c85afe4`; exact tip hash is in
+- Security/portability pass changes were committed as **`a8fd14d`** —
+  “Harden auth, network defaults and Python install portability”
+- v1.3.0 release-preparation changes are committed on top of `a8fd14d`; exact tip hash is in
   `git log --oneline -5` / the final session report.
 - Working config/attribution files resolved in this QA pass:
   - `configs/r6.json` — added `scorpion-evo-3-a1` (pull 48, horizontal 2) and `spsmg9`
@@ -177,6 +179,64 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
 - **Playwright for E2E** in `requirements-dev.txt` only (runtime deps unchanged). Tests prefer
   installed Edge/Chrome channels; fallback bundled Chromium; skip with message if no browser.
 
+## v1.3.0 release-preparation pass (latest)
+
+- **Simplified installation/launch**: `start.bat` is now the single supported launcher;
+  `run.bat` was removed and README/AGENTS/RELEASE_NOTES references updated. `start.bat`
+  messages explain missing/incomplete installation and still pass all CLI arguments through.
+  `install.bat` completion output mentions `start.bat --lan`.
+- **LAN access & networking**: added `--lan` (same as `--host 0.0.0.0`, cannot combine with a
+  conflicting `--host`). Default remains `127.0.0.1`. `truly.get_local_ips()` combines the
+  default-route IPv4 with hostname-resolved IPv4s, filters loopback/link-local/unspecified/
+  multicast/reserved, keeps primary first, returns all remaining adapter addresses. Banner when
+  LAN is enabled prints `Local: http://localhost:...` plus `Network:` URLs (actual IPs only,
+  never `0.0.0.0`), a plain-HTTP note, and a Windows Firewall hint; default banner prints only
+  localhost plus `LAN/phone access: start.bat --lan`. Docs include firewall PowerShell rule and
+  troubleshooting. No automatic firewall changes or public exposure.
+- **Console/logging cleanup**: `version.py` (`__version__ = "1.3.0"`) + banner shows
+  name/version/config/preset count/URLs. Uvicorn startup chatter suppressed with
+  `log_level="warning"` default (and access log disabled); middleware `truly.access` logs only
+  errors by default (suppresses successful requests and `/status` 401 polling, logging other
+  4xx/5xx as warnings). `--verbose`/`-v`/`--debug` enables debug logging + per-request access
+  logs. MAKCU connect/reconnect warnings already deduplicated by state. `main()` handles
+  KeyboardInterrupt cleanly. Tokens never logged (path-only logs + redacting filter preserved).
+- **Release metadata/docs**: version set to **1.3.0** in `version.py` and `pyproject.toml`;
+  `CHANGELOG.md` finalized with `## v1.3.0 — 2026-12-30`; added `RELEASE_NOTES.md` draft;
+  README rewritten (overview, fair-play restrictions, platforms/Python matrix, prerequisites,
+  release download/install, Launcher/LAN/HTTPS/auth, updating, troubleshooting, developer/
+  testing, contributors, official docs links). AGENTS/PROGRESS updated; stale `run.bat`
+  references removed from user-facing docs. Release tests added (`tests/test_release.py`):
+  version consistency, removed launcher refs, required release files, packaging ignore checks.
+- **Cross-PC/portability additions**: tests for `--lan` parsing/conflicts, LAN IP filtering,
+  banner localhost/LAN URLs (no `0.0.0.0`), concise default logging vs error warnings, verbose
+  access logs without token leakage, legacy v1.2.2 `settings.json` load compatibility.
+- **Verification (same Windows 11 Pro x64 PC, non-elevated user; no separate physical PCs):**
+  - Local Python 3.11.9 full suite: **146 passed** (`node --check static/app.js` OK).
+  - Final dependency matrix (`requirements-dev.txt` + `pip check` clean) with full pytest:
+    Python **3.10.22, 3.12.16, 3.13.18, 3.14.11** → each **146 passed** (standalone
+    uv-managed Pythons in fresh venvs on the same machine).
+  - Fresh clean copy Python 3.11.9: `install.bat` exit 0, `requirements-dev.txt` install exit 0,
+    `pip check` clean, full suite **146 passed**, `start.bat --help` exit 0; Python 3.9.25 still
+    rejected with detected-version message; missing Python simulated via restricted PATH.
+  - Unicode + spaces + special characters path `truly v1.3.0 üñï 测试 & (x) !`:
+    first run exposed `ensurepip`/pip failing on non-UTF-8 console with Unicode path; fixed by
+    setting `PYTHONUTF8=1` in `install.bat`/`start.bat`. Re-tested fresh install exit 0,
+    `requirements-dev.txt` + `pip check` clean, full suite **146 passed**, corrupted venv
+    (invalid `python.exe`) automatically recreated with `--clear` and installer exit 0,
+    `start.bat --help` exit 0.
+  - Live `start.bat --lan --token ...` from special path: banner shows `Truly Recoil v1.3.0`,
+    `Config: r6.json (37 presets)`, localhost URL + two detected Network URLs
+    (`192.168.254.22`, `172.29.48.1`), no `0.0.0.0`, plain-HTTP note + Windows Firewall hint;
+    auth flow (public root 200, no-token 401, `/auth` 204 cookie, cookie 200, legacy query 200);
+    routine request logs suppressed; token absent from logs.
+  - `Ctrl+Break` signal simulation: process exited without traceback; `start.bat` treats 0,
+    Ctrl+C codes and 3 as normal shutdown (no error/pause message).
+  - README external links checked via HTTP: GitHub repo/releases/issues, both Ubisoft guides,
+    app.makcu.com, python.org → all 200.
+  - Not yet on final release-prep commit: 3.10/3.12/3.13/3.14 were tested with `uv venv` +
+    pip directly for matrix after release-prep changes; `install.bat` itself was additionally
+    verified on 3.10–3.14 in the previous security pass and on 3.11/3.9/fake-missing in this pass.
+
 ## Test / verification status (latest security/portability pass)
 
 - Local Python 3.11.9: `python -m pytest -q` → **138 passed**; `node --check static/app.js` OK
@@ -220,10 +280,11 @@ _Last updated: 2026-12-30 (pre-release QA pass)_
    but TLS was not integration-tested with certificates. `Set-Cookie` is Secure only when the
    request scheme is https. Firewall behavior untested automatically. Public exposure should be
    avoided (localhost default) or protected with HTTPS + token.
-6. **Python version coverage**: 3.10–3.14 verified on this single Windows machine using standalone
-   Python builds; no separate Windows machines, no real missing-Python machine (simulated via
-   restricted PATH), no Python 3.15+, no other OS. Installer was run in a non-elevated
-   Medium-integrity user session (no admin), not under a separate standard-user account.
+6. **Python version / Windows coverage**: 3.10–3.14 verified on this single Windows 11 Pro x64
+   machine using standalone Python builds; no separate physical machines, Windows 10 not tested,
+   no real missing-Python machine (simulated via restricted PATH), no Python 3.15+, no other OS.
+   Installer was run in a non-elevated Medium-integrity user session (no admin), not under a
+   separate standard-user account.
 7. **Long-running stability**: engine/persister threads tested via start/stop in tests and E2E;
    no multi-hour soak test, no real hardware polling/jitter test.
 7. **Release tasks intentionally not done**: no merge to `main`, no tag/release publication.

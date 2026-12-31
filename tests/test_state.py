@@ -103,6 +103,30 @@ def test_appstate_from_store_falls_back_when_config_missing(tmp_path):
     assert AppState.from_store(store).get_current_config_file() == "r6.json"
 
 
+def test_legacy_v1_2_2_settings_load_without_new_fields(tmp_path):
+    """Settings written by v1.2.2 lack sensitivity/current_config_file."""
+    store = ConfigStore(str(tmp_path))
+    store.write_configs("r6.json", {})
+    store.save_settings(
+        {
+            "toggle_button": "M4",
+            "rapid_fire_enabled": False,
+            "rapid_fire_delay_ms": 100,
+            "rapid_fire_random_enabled": False,
+            "rapid_fire_random_min": 50,
+            "rapid_fire_random_max": 150,
+            "rapid_fire_toggle_button": "LMB",
+            "require_rmb": False,
+        }
+    )
+    state = AppState.from_store(store)
+    assert state.get_toggle_button() == "M4"
+    assert state.get_current_config_file() == "r6.json"
+    profile = state.get_sensitivity_profile()
+    assert profile.enabled is False
+    assert state.get_recoil_scale() == (1.0, 1.0)
+
+
 def test_setters_clamp_and_return_values():
     state = AppState()
     assert state.set_active_value(999) == 300.0

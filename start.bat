@@ -5,6 +5,7 @@ title Truly Recoil
 
 set "SCRIPT_DIR=%~dp0"
 set "VENV_PY=%SCRIPT_DIR%.venv\Scripts\python.exe"
+set "PYTHONUTF8=1"
 
 if not exist "%VENV_PY%" goto :not_installed
 if not exist "%SCRIPT_DIR%truly.py" (
@@ -19,21 +20,27 @@ if errorlevel 1 goto :not_installed
 
 "%VENV_PY%" "%SCRIPT_DIR%truly.py" %*
 set "EXIT_CODE=%ERRORLEVEL%"
-if not "%EXIT_CODE%"=="0" (
-    echo.
-    echo Truly stopped ^(exit code %EXIT_CODE%^).
-    echo If this was unexpected, copy the text shown above for support.
-    echo.
-    if not defined TRULY_NO_PAUSE pause
-)
+rem 0 = normal exit; 3221225786 / -1073741510 = Ctrl+C; 3 = console break/signal.
+if "%EXIT_CODE%"=="0" exit /b 0
+if "%EXIT_CODE%"=="-1073741510" exit /b 0
+if "%EXIT_CODE%"=="3221225786" exit /b 0
+if "%EXIT_CODE%"=="3" exit /b 0
+echo.
+echo Truly stopped ^(exit code %EXIT_CODE%^).
+echo If this was unexpected, copy the text shown above for support.
+echo.
+if not defined TRULY_NO_PAUSE pause
 exit /b %EXIT_CODE%
 
 :not_installed
 echo.
-echo  Truly is not installed yet, or the installation is incomplete.
+echo  Truly Recoil is not installed yet, or the installation is incomplete.
 echo.
 echo  Please double-click install.bat first ^(it only needs to be run once^).
 echo  When it finishes, double-click start.bat again.
+echo.
+echo  If install.bat already completed successfully, delete the .venv folder
+echo  in this directory and run install.bat again.
 echo.
 if not defined TRULY_NO_PAUSE pause
 exit /b 1

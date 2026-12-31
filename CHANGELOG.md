@@ -1,11 +1,36 @@
 # Changelog
 
 All notable changes to Truly Recoil since **v1.2.2**.
-This release is not tagged/published yet; entries are grouped under “Unreleased”.
 
-## Unreleased (since v1.2.2)
+## v1.3.0 — 2026-12-30
+
+Release highlights: simplified one-click Windows installation (`install.bat` + single `start.bat`
+launcher), Rainbow Six Siege sensitivity/DPI/FOV conversion, localhost-only networking by
+default with optional LAN access (`--lan`), cleaner console output, hardened token/cookie auth,
+and support for Python 3.10–3.14 on Windows 10/11. See `RELEASE_NOTES.md` for the GitHub release
+summary.
 
 ### Added
+
+- **`--lan` switch** for `start.bat`/`truly.py`: enables LAN/phone access (same as
+  `--host 0.0.0.0`) and prints localhost plus all detected usable LAN IPv4 URLs (never
+  `0.0.0.0` as a browser address). Handles multiple adapters/VPNs and includes Windows Firewall
+  guidance in the README.
+- **Clean console logging**: startup banner with app name/version `v1.3.0`, loaded config and
+  preset count, concise URLs; routine successful requests and `/status` polling are suppressed;
+  errors/warnings remain; `--verbose`/`--debug` enables full request/debug logging. Sanitized
+  access logs never include query strings/tokens.
+- **Single launcher**: `start.bat` is the only supported launcher; redundant `run.bat` removed.
+- `version.py` single source of version `1.3.0`; `pyproject.toml` version/classifiers updated.
+- Professional README rewrite (fair-play notice, installation, LAN/firewall, auth/HTTPS,
+  updates, troubleshooting, developer docs, contributor attribution, official links) and
+  `RELEASE_NOTES.md` for the v1.3.0 GitHub release.
+- Release/packaging tests (`tests/test_release.py`) and CLI/banner/logging/portability tests.
+
+### Changed
+
+- README and docs updated for v1.3.0; `run.bat` references removed.
+- `install.bat` completion message mentions `start.bat --lan`; launcher error messages clearer.
 
 - **Rainbow Six Siege sensitivity conversion** (Sensitivity tab + `GET/PUT /sensitivity`):
   - Converts the baseline gun values to the user's hipfire X/Y sensitivity, DPI, ADS mode
@@ -88,6 +113,10 @@ This release is not tagged/published yet; entries are grouped under “Unrelease
   generic `{"detail": "Unauthorized"}` error responses.
 - Stale `/status` poll responses resetting toggle-key/RF/RMB controls and a page-load race
   where the initial WebSocket message could overwrite persisted settings.
+- Unicode/special-character install paths failing during pip/ensurepip bootstrapping on
+  non-UTF-8 console code pages — `install.bat` and `start.bat` now set `PYTHONUTF8=1`.
+- Declared major-version upper bounds for runtime/dev dependencies for more reproducible
+  installs while keeping Python 3.10–3.14 compatibility.
 - Default config deletion edge cases and `settings.json` appearing as a game config.
 - `install.bat` verification quoting bug for paths with spaces; `!` path safety; pip prompt hang.
 

@@ -7,6 +7,7 @@ set "SCRIPT_DIR=%~dp0"
 set "VENV_DIR=%SCRIPT_DIR%.venv"
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 set "REQ_FILE=%SCRIPT_DIR%requirements.txt"
+set "PYTHONUTF8=1"
 
 echo.
 echo  ============================================
@@ -141,6 +142,7 @@ echo   Installation complete!
 echo  ============================================
 echo.
 echo  Double-click start.bat to launch Truly.
+echo  For phone/tablet access later, run: start.bat --lan
 echo.
 if not defined TRULY_NO_PAUSE pause
 exit /b 0

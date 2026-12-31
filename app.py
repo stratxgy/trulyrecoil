@@ -270,6 +270,7 @@ def create_app(
     *,
     token: str | None = None,
     static_dir: str = STATIC_DIR,
+    verbose: bool = False,
 ) -> FastAPI:
     persister = SettingsPersister(state, store)
 
@@ -289,6 +290,7 @@ def create_app(
     app.state.engine = engine
     app.state.persister = persister
     app.state.token = token
+    app.state.verbose = verbose
 
     def _token_ok(supplied: str | None) -> bool:
         if not token:
@@ -317,9 +319,24 @@ def create_app(
         return response
 
     def _log_access(request: Request, status_code: int) -> None:
-        # Log only the path (never the query string) so ?token= cannot leak to logs.
+        # Default console output stays concise: suppress successful requests (including
+        # the UI's /status polling) and the expected /status 401 when no token is
+        # present. Errors are logged as warnings; --verbose logs every request.
+        path = request.url.path
+        if not verbose:
+            if status_code < 400:
+                return
+            if path == "/status" and status_code == 401:
+                return
         client = request.client.host if request.client else "-"
-        access_logger.info("%s %s %s %s", client, request.method, request.url.path, status_code)
+        access_logger.log(
+            logging.WARNING if status_code >= 400 else logging.INFO,
+            "%s %s %s %s",
+            client,
+            request.method,
+            path,
+            status_code,
+        )
 
     @app.post("/auth", status_code=204)
     async def authenticate(request: Request):

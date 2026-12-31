@@ -19,13 +19,13 @@ from state import AppState
 from tests.fakes import FakeController
 
 
-def _make_client(tmp_path, token="s3cret"):
+def _make_client(tmp_path, token="s3cret", verbose=False):
     store = ConfigStore(str(tmp_path / "configs"))
     store.write_configs("r6.json", {})
     state = AppState.from_store(store)
     fake = FakeController()
     engine = ControlEngine(state, fake)
-    app = create_app(state, store, engine, fake, token=token)
+    app = create_app(state, store, engine, fake, token=token, verbose=verbose)
     return TestClient(app)
 
 
@@ -50,7 +50,7 @@ def test_redact_token_helper_and_logging_filter():
 
 
 def test_access_logs_never_contain_tokens(tmp_path, caplog):
-    client = _make_client(tmp_path, token="topsecret123")
+    client = _make_client(tmp_path, token="topsecret123", verbose=True)
     with caplog.at_level(logging.INFO, logger="truly.access"):
         assert client.get("/status?token=topsecret123").status_code == 200
         assert client.get("/status?token=wrongtoken").status_code == 401
@@ -69,6 +69,33 @@ def test_access_logs_never_contain_tokens(tmp_path, caplog):
     assert "GET /status 200" in log_text
     assert "GET /status 401" in log_text
     assert "?" not in log_text
+
+
+def test_default_concise_logging_suppresses_routine_requests(tmp_path, caplog):
+    client = _make_client(tmp_path, token="s3cret", verbose=False)
+    with caplog.at_level(logging.INFO, logger="truly.access"):
+        assert client.get("/status").status_code == 401
+        assert client.get("/status?token=s3cret").status_code == 200
+        assert client.get("/static/app.js").status_code == 200
+        assert client.post(
+            "/toggle", headers={"Authorization": "Bearer s3cret"}
+        ).status_code == 200
+        assert client.get("/configs").status_code == 401
+        records = [r for r in caplog.records if r.name == "truly.access"]
+        # Only the non-/status 401 error is logged by default (as a warning).
+        assert len(records) == 1
+        assert records[0].levelno == logging.WARNING
+        assert "GET /configs 401" in records[0].getMessage()
+        assert "s3cret" not in records[0].getMessage()
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="truly.access"):
+        # 404 on a config file is an actionable error and is logged.
+        assert client.delete("/config-files/missing.json").status_code == 401
+        assert client.post("/auth", headers={"Authorization": "Bearer s3cret"}).status_code == 204
+        assert client.delete("/config-files/missing.json").status_code == 404
+        records = [r for r in caplog.records if r.name == "truly.access"]
+        assert any("DELETE /config-files/missing.json 404" in r.getMessage() for r in records)
 
 
 def test_auth_errors_and_responses_never_echo_tokens(tmp_path):
@@ -121,33 +148,66 @@ def test_cli_defaults_to_localhost_and_prints_fragment_token(monkeypatch, capsys
     def fake_run(app, **kwargs):
         captured.update(kwargs)
 
-    monkeypatch.setattr(truly, "build_app", lambda token=None: object())
-    monkeypatch.setattr(truly, "get_local_ip", lambda: "192.0.2.10")
+    monkeypatch.setattr(truly, "build_app", lambda **kwargs: object())
+    monkeypatch.setattr(
+        truly, "get_local_ips", lambda: ["192.0.2.10", "10.0.0.5"]
+    )
     monkeypatch.setattr(truly.uvicorn, "run", fake_run)
-    truly.main(["--host", "0.0.0.0", "--port", "9000", "--token", "s3 cret&#"])
+    truly.main(["--lan", "--port", "9000", "--token", "s3 cret&#"])
     out = capsys.readouterr().out
     # Token is in a URL fragment (never sent to the server) with percent-encoding.
+    assert "Truly Recoil v" in out
     assert "#token=s3%20cret%26%23" in out
     assert "?token=" not in out
     assert "http://localhost:9000/" in out
     assert "http://192.0.2.10:9000/" in out
+    assert "http://10.0.0.5:9000/" in out
     assert "plain HTTP" in out
+    assert "Windows Firewall" in out
+    # 0.0.0.0 is a bind address, never shown as a browser URL.
+    assert "0.0.0.0" not in out
     # Uvicorn access log disabled; sanitized middleware logging is used instead.
     assert captured["access_log"] is False
+    assert captured["log_level"] == "warning"
     assert captured["host"] == "0.0.0.0"
     assert captured["port"] == 9000
 
 
 def test_cli_localhost_default_prints_only_local_url(monkeypatch, capsys):
     captured = {}
-    monkeypatch.setattr(truly, "build_app", lambda token=None: object())
-    monkeypatch.setattr(truly, "get_local_ip", lambda: "192.0.2.10")
+    monkeypatch.setattr(truly, "build_app", lambda **kwargs: object())
+    monkeypatch.setattr(truly, "get_local_ips", lambda: ["192.0.2.10"])
     monkeypatch.setattr(truly.uvicorn, "run", lambda app, **kw: captured.update(kw))
     truly.main([])
     out = capsys.readouterr().out
+    assert "Truly Recoil v" in out
     assert "http://localhost:8000/" in out
     assert "192.0.2.10" not in out
+    assert "0.0.0.0" not in out
     assert captured["host"] == "127.0.0.1"
+    assert captured["log_level"] == "warning"
+
+
+def test_cli_lan_flag_parsing_and_conflicts():
+    args = truly.parse_args(["--lan"])
+    assert args.host == "0.0.0.0" and args.lan is True
+    assert truly.parse_args(["--host", "0.0.0.0"]).host == "0.0.0.0"
+    assert truly.parse_args(["--host", "192.168.1.50"]).host == "192.168.1.50"
+    with pytest.raises(SystemExit):
+        truly.parse_args(["--lan", "--host", "127.0.0.1"])
+    args = truly.parse_args(["--verbose"])
+    assert args.verbose is True
+    assert truly.parse_args(["-v"]).verbose is True
+
+
+def test_lan_ip_detection_filters_unusable_addresses():
+    assert truly._usable_lan_ip("192.168.1.20") is True
+    assert truly._usable_lan_ip("10.0.0.5") is True
+    for bad in ("127.0.0.1", "169.254.10.20", "0.0.0.0", "224.0.0.1", "not-an-ip"):
+        assert truly._usable_lan_ip(bad) is False
+    ips = truly.get_local_ips()
+    assert len(ips) == len(set(ips))
+    assert all(truly._usable_lan_ip(ip) for ip in ips)
 
 
 def _free_port() -> int:
@@ -164,6 +224,7 @@ def test_real_cli_logs_never_contain_token():
             sys.executable,
             "-u",
             str(Path(__file__).resolve().parent.parent / "truly.py"),
+            "--verbose",
             "--host",
             "127.0.0.1",
             "--port",
@@ -207,12 +268,10 @@ def test_real_cli_logs_never_contain_token():
             proc.kill()
             output, _ = proc.communicate()
 
-    # Startup banner intentionally prints the token URL; logs must not contain it.
-    log_lines = [
-        line
-        for line in output.splitlines()
-        if "Open on this PC" not in line and "Open on another PC" not in line
-    ]
+    # Startup banner (indented lines) intentionally prints the token URL; logs must not contain it.
+    banner_lines = [line for line in output.splitlines() if line.startswith("  ")]
+    assert any(f"#token={token}" in line for line in banner_lines)
+    log_lines = [line for line in output.splitlines() if not line.startswith("  ")]
     log_text = "\n".join(log_lines)
     assert "truly.access" in log_text
     assert "GET /status 200" in log_text
@@ -221,3 +280,52 @@ def test_real_cli_logs_never_contain_token():
     assert "?token=" not in log_text
     # Uvicorn's own access log (which includes query strings) must be disabled.
     assert '"GET /status?token=' not in output
+
+
+def test_real_cli_default_output_is_concise():
+    port = _free_port()
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            str(Path(__file__).resolve().parent.parent / "truly.py"),
+            "--port",
+            str(port),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    base = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(base + "/static/app.js", timeout=0.25).status_code == 200:
+                    break
+            except Exception:
+                time.sleep(0.1)
+        else:
+            pytest.fail("truly.py CLI did not start in time")
+        for _ in range(3):
+            assert httpx.get(base + "/status", timeout=2).status_code == 200
+            assert httpx.get(base + "/static/app.js", timeout=2).status_code == 200
+        time.sleep(0.15)
+    finally:
+        proc.terminate()
+        try:
+            output, _ = proc.communicate(timeout=5)
+        except Exception:
+            proc.kill()
+            output, _ = proc.communicate()
+
+    assert f"Truly Recoil v" in output
+    assert "http://localhost:" in output
+    assert "LAN/phone access" in output
+    assert "truly.access" not in output   # routine successful requests suppressed
+    assert "GET /status" not in output
+    assert "GET /static/app.js" not in output
+    # Uvicorn's own startup chatter is quiet by default.
+    assert "Started server process" not in output
+    assert "Application startup complete" not in output
