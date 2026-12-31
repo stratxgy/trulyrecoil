@@ -4,9 +4,6 @@
 
 Truly Recoil ships with Rainbow Six Siege and Rust weapon presets, per-gun profile management, automatic conversion of the R6 presets to your own sensitivity, DPI, FOV and scope settings, and an optional deterministic Humanization layer for human-like recoil/rapid-fire variation. It can be controlled locally or from a phone/tablet on the same network.
 
-> [!IMPORTANT]
-> **Usage / fair-play notice:** Truly Recoil is an external hardware macro tool. It does not read or modify game memory, but many games and leagues restrict macros or third-party assistance. For example, BLAST R6 rules treat macros as cheating. Check the rules of the game and any league you play in before using it. Use at your own risk; the author is not responsible for account penalties. This project is not affiliated with or endorsed by Ubisoft, Facepunch, or the MAKCU project.
-
 ## Supported platforms
 
 | Item | Support |
